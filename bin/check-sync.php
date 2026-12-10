@@ -4,74 +4,28 @@
 declare(strict_types=1);
 
 /**
- * Verifies that README.md and agent/rules/*.md describe the same set of rules.
+ * Verifies that the human documents (README.md, LARAVEL.md) and agent/rules/*.md describe the same set of rules.
  *
  * Checks:
- *  1. every `### ` heading in a rule section of README.md is followed by `<!-- rule: ID -->`
- *  2. rule IDs are unique in README.md
- *  3. the README table of contents lists exactly the sections and headings that exist, with correct anchors
- *  4. every README rule ID is defined exactly once across agent/rules/*.md (`- **ID Heading**`)
- *  5. every ID defined in agent/rules/*.md exists in README.md
+ *  1. every `### ` heading in a rule section of a document is followed by `<!-- rule: ID -->`
+ *  2. rule IDs are unique across the documents
+ *  3. each table of contents lists exactly the sections and headings that exist, with correct anchors
+ *  4. every rule ID of a document is defined exactly once across agent/rules/*.md (`- **ID Heading**`)
+ *  5. every ID defined in agent/rules/*.md exists in a document
  *
  * Usage: php bin/check-sync.php   (exit code 1 on any problem)
  */
 
 $root = dirname(__DIR__);
-$readmePath = $root . '/README.md';
+$documents = ['README.md', 'LARAVEL.md'];
 $rulesDir = $root . '/agent/rules';
 
 $errors = [];
 
-$readme = file_get_contents($readmePath);
-if ($readme === false) {
-    fwrite(STDERR, sprintf('Cannot read "%s".%s', $readmePath, PHP_EOL));
-    exit(1);
-}
-
-$lines = explode("\n", $readme);
-
 /** @var array<string, string> $readmeRules ID => heading */
 $readmeRules = [];
-/** @var list<array{string, list<string>}> $sections [section, headings] */
-$sections = [];
-$inRuleSection = false;
-
-foreach ($lines as $index => $line) {
-    if (preg_match('/^## (.+)$/', $line, $match) === 1) {
-        $section = trim($match[1]);
-        $inRuleSection = !in_array($section, ['About', 'Table of contents'], true);
-        if ($inRuleSection) {
-            $sections[] = [$section, []];
-        }
-
-        continue;
-    }
-
-    if (!$inRuleSection || preg_match('/^### (.+)$/', $line, $match) !== 1) {
-        continue;
-    }
-
-    $heading = trim($match[1]);
-    $sections[count($sections) - 1][1][] = $heading;
-
-    $next = $lines[$index + 1] ?? '';
-    if (preg_match('/^<!-- rule: ([A-Z]{2}\d+) -->$/', $next, $idMatch) !== 1) {
-        $errors[] = sprintf('README.md:%d "%s" has no "<!-- rule: ID -->" line below the heading.', $index + 1, $heading);
-
-        continue;
-    }
-
-    $id = $idMatch[1];
-    if (isset($readmeRules[$id])) {
-        $errors[] = sprintf('README.md:%d duplicate rule ID "%s" ("%s" and "%s").', $index + 2, $id, $readmeRules[$id], $heading);
-
-        continue;
-    }
-
-    $readmeRules[$id] = $heading;
-}
-
-// --- table of contents ---------------------------------------------------------------------------------------------
+/** @var array<string, int> $ruleCounts document => number of rules */
+$ruleCounts = [];
 
 $slug = static function (string $heading): string {
     $slug = strtolower($heading);
@@ -80,23 +34,77 @@ $slug = static function (string $heading): string {
     return str_replace(' ', '-', $slug);
 };
 
-$expectedToc = [];
-foreach ($sections as [$section, $headings]) {
-    $expectedToc[] = sprintf('- [%s](#%s)', $section, $slug($section));
-    foreach ($headings as $heading) {
-        $expectedToc[] = sprintf('    * [%s](#%s)', $heading, $slug($heading));
+foreach ($documents as $document) {
+    $content = file_get_contents($root . '/' . $document);
+    if ($content === false) {
+        fwrite(STDERR, sprintf('Cannot read "%s".%s', $document, PHP_EOL));
+        exit(1);
     }
-}
 
-if (preg_match('/## Table of contents\n\n(.*?)\n\n---/s', $readme, $tocMatch) !== 1) {
-    $errors[] = 'README.md: table of contents block not found.';
-} else {
+    $lines = explode("\n", $content);
+    $ruleCounts[$document] = 0;
+
+    /** @var list<array{string, list<string>}> $sections [section, headings] */
+    $sections = [];
+    $inRuleSection = false;
+
+    foreach ($lines as $index => $line) {
+        if (preg_match('/^## (.+)$/', $line, $match) === 1) {
+            $section = trim($match[1]);
+            $inRuleSection = !in_array($section, ['About', 'Table of contents', 'Sources'], true);
+            // "Sources" holds no rules but is listed in the table of contents.
+            if ($inRuleSection || $section === 'Sources') {
+                $sections[] = [$section, []];
+            }
+
+            continue;
+        }
+
+        if (!$inRuleSection || preg_match('/^### (.+)$/', $line, $match) !== 1) {
+            continue;
+        }
+
+        $heading = trim($match[1]);
+        $sections[count($sections) - 1][1][] = $heading;
+
+        $next = $lines[$index + 1] ?? '';
+        if (preg_match('/^<!-- rule: ([A-Z]{2}\d+) -->$/', $next, $idMatch) !== 1) {
+            $errors[] = sprintf('%s:%d "%s" has no "<!-- rule: ID -->" line below the heading.', $document, $index + 1, $heading);
+
+            continue;
+        }
+
+        $id = $idMatch[1];
+        if (isset($readmeRules[$id])) {
+            $errors[] = sprintf('%s:%d duplicate rule ID "%s" ("%s" and "%s").', $document, $index + 2, $id, $readmeRules[$id], $heading);
+
+            continue;
+        }
+
+        $readmeRules[$id] = $heading;
+        $ruleCounts[$document]++;
+    }
+
+    $expectedToc = [];
+    foreach ($sections as [$section, $headings]) {
+        $expectedToc[] = sprintf('- [%s](#%s)', $section, $slug($section));
+        foreach ($headings as $heading) {
+            $expectedToc[] = sprintf('    * [%s](#%s)', $heading, $slug($heading));
+        }
+    }
+
+    if (preg_match('/## Table of contents\n\n(.*?)\n\n---/s', $content, $tocMatch) !== 1) {
+        $errors[] = sprintf('%s: table of contents block not found.', $document);
+
+        continue;
+    }
+
     $actualToc = explode("\n", $tocMatch[1]);
     foreach (array_diff($expectedToc, $actualToc) as $missing) {
-        $errors[] = sprintf('README.md: table of contents is missing "%s".', trim($missing));
+        $errors[] = sprintf('%s: table of contents is missing "%s".', $document, trim($missing));
     }
     foreach (array_diff($actualToc, $expectedToc) as $stale) {
-        $errors[] = sprintf('README.md: table of contents has stale entry "%s".', trim($stale));
+        $errors[] = sprintf('%s: table of contents has stale entry "%s".', $document, trim($stale));
     }
 }
 
@@ -131,7 +139,7 @@ foreach ($readmeRules as $id => $heading) {
 
 foreach ($agentRules as $id => $files) {
     if (!isset($readmeRules[$id])) {
-        $errors[] = sprintf('agent/rules/%s: "%s" does not exist in README.md.', $files[0], $id);
+        $errors[] = sprintf('agent/rules/%s: "%s" does not exist in README.md or LARAVEL.md.', $files[0], $id);
     }
 }
 
@@ -146,8 +154,9 @@ if ($errors !== []) {
 }
 
 printf(
-    'OK: %d rules in README.md, all present in %d agent rule file(s).%s',
-    count($readmeRules),
+    'OK: %d rules in README.md and %d in LARAVEL.md, all present in %d agent rule file(s).%s',
+    $ruleCounts['README.md'],
+    $ruleCounts['LARAVEL.md'],
     count($ruleFiles),
     PHP_EOL,
 );

@@ -2150,14 +2150,15 @@ interface EntityInterface
 ### Repository method naming
 <!-- rule: MN2 -->
 
-Public repository methods must start with `find`, `count`, or `sum` only. A method that returns a single entity must
-be named `findOne`.
+Public repository methods must start with `find`, `count`, `sum`, or `exists` only. A method that returns a single
+entity must be named `findOne`.
 
 | ❌ Wrong:              | ✅ Right:           |
 |-----------------------|--------------------|
 | `getProduct(int $id)` | `findOne(int $id)` |
 | `getActiveProducts()` | `findActive()`     |
 | `getTotalAmount()`    | `sumAmount()`      |
+| `hasOrders(int $id)`  | `existsByCustomer(int $id)` |
 
 > **Why?** A consistent verb set makes it clear that the repository only fetches data and returns nothing else.
 
@@ -3066,6 +3067,9 @@ public static function provideInvalidEmails(): iterable
 Replace with a test double only what crosses a boundary: repositories, HTTP clients, the clock, the mailer, the
 event dispatcher. Use real instances of models, enums, and pure services. Prefer `createStub()` to
 `createMock()` unless the test is about the interaction itself.
+
+This limits the doubles of a unit test. A functional or API test runs against the real database and replaces only
+what leaves the application: HTTP clients, the clock, the mailer.
 
 | ❌ Wrong:                                                | ✅ Right:                                      |
 |---------------------------------------------------------|-----------------------------------------------|

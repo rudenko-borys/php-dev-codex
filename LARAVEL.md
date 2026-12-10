@@ -12,7 +12,8 @@ as modules. This file extends the [PHP developer codex](README.md); every rule t
 both speak about the same thing the Laravel form in this file wins.
 
 Rules follow [RULE_FORMAT](RULE_FORMAT.md). IDs use the prefixes `LV` (framework) and `MA` (module architecture).
-This file has no agent version yet and is not covered by `bin/check-sync.php`.
+The agent version is `agent/rules/laravel.md` (framework rules) and `agent/rules/modules.md` (module architecture);
+`bin/check-sync.php` checks both.
 
 Target stack for all examples: PHP 8.5, Laravel 12 and 13, PHPUnit. A feature that needs Laravel 13 says so.
 
@@ -22,7 +23,6 @@ Target stack for all examples: PHP 8.5, Laravel 12 and 13, PHPUnit. A feature th
 |---|---|
 | [Layered architecture](README.md#layered-architecture), [Directory tree](README.md#directory-tree) | [Module architecture](#module-architecture) |
 | [Composite service](README.md#composite-service) | the module service: [Expose a module through its service](#expose-a-module-through-its-service) |
-| [Fetch-only repository](README.md#fetch-only-repository) | reads plus set-based writes (`upsert`, bulk `update`); single-entity writes stay in managers |
 | [Inject the clock](README.md#inject-the-clock) | [Read time from the framework](#read-time-from-the-framework) |
 | [Convert enums at the boundaries](README.md#convert-enums-at-the-boundaries) | [Map enums through the framework](#map-enums-through-the-framework) |
 | [Validate at the presentation layer](README.md#validate-at-the-presentation-layer) | [Validate with form requests](#validate-with-form-requests) |
@@ -42,7 +42,7 @@ Target stack for all examples: PHP 8.5, Laravel 12 and 13, PHPUnit. A feature th
     * [Authorize with policies](#authorize-with-policies)
     * [Shape responses with API resources](#shape-responses-with-api-resources)
     * [Return status codes by constant](#return-status-codes-by-constant)
-    * [Bind models in routes](#bind-models-in-routes)
+    * [Look models up through the repository](#look-models-up-through-the-repository)
     * [Define routes declaratively](#define-routes-declaratively)
     * [Paginate every collection](#paginate-every-collection)
 - [Eloquent](#eloquent)
@@ -89,8 +89,8 @@ Target stack for all examples: PHP 8.5, Laravel 12 and 13, PHPUnit. A feature th
     * [Use the closed folder vocabulary](#use-the-closed-folder-vocabulary)
     * [Follow the call direction](#follow-the-call-direction)
     * [Return domain types from managers](#return-domain-types-from-managers)
-    * [Type manager signatures](#type-manager-signatures)
-    * [Name managers by use case](#name-managers-by-use-case)
+    * [Type manager input](#type-manager-input)
+    * [Separate entity managers from job services](#separate-entity-managers-from-job-services)
     * [Write interfaces only at a boundary](#write-interfaces-only-at-a-boundary)
     * [Expose a module through its service](#expose-a-module-through-its-service)
     * [Import only the public surface](#import-only-the-public-surface)
@@ -103,7 +103,7 @@ Target stack for all examples: PHP 8.5, Laravel 12 and 13, PHPUnit. A feature th
     * [Wire a module in its provider](#wire-a-module-in-its-provider)
     * [Keep schema and tests global](#keep-schema-and-tests-global)
     * [Move without changing behaviour](#move-without-changing-behaviour)
-    * [Respect size targets](#respect-size-targets)
+    * [Split by responsibility, not by size](#split-by-responsibility-not-by-size)
 - [Sources](#sources)
 
 ---
@@ -146,7 +146,7 @@ public function store(Request $request): JsonResponse
 ```php
 public function store(TagCreateRequest $request): JsonResponse
 {
-    $tag = $this->createManager->handle(
+    $tag = $this->manager->create(
         $request->string('name')->toString(),
     );
 
@@ -182,13 +182,14 @@ controller, and never read `$request->all()` or `$request->input()` past the bou
 <!-- rule: LV3 -->
 
 Always read validated input with `validated()`, `safe()->only([...])`, or a typed accessor: `string()`, `integer()`,
-`boolean()`, `date()`, `enum()`, `collect()`. Pass typed values or a data class to the manager, never the raw array.
+`boolean()`, `date()`, `enum()`, `collect()`. Pass the validated array or typed values to the manager, never
+unvalidated input.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
 | `$request->input('per_page')` | `$request->integer('per_page')` |
 | `$request->get('status')` | `$request->enum('status', StatusEnum::class)` |
-| `$manager->handle($request->validated())` | `new TagFilter(search: $request->string('search')->toString())` |
+| `$manager->create($request->all())` | `$manager->create($request->validated())` |
 
 > **Why?** Typed accessors convert once at the boundary, so inner code works with `int`, `bool`, and enums instead of
 > strings that happen to look like them.
@@ -323,18 +324,20 @@ number.
 > **Why?** A named constant states the intent and can be searched for; `201` and `204` scattered through controllers
 > cannot.
 
-### Bind models in routes
+### Look models up through the repository
 <!-- rule: LV9 -->
 
-Use implicit route model binding for a plain lookup by key instead of `findOrFail($id)` in the action. Use
-`scopeBindings()` for nested routes. **Exception:** a lookup that depends on who is asking ("visible to this user")
-goes through the repository.
+Always take the route key as `int $id` in the action and pass it to the manager; the manager loads the model through
+the repository, which throws the not-found exception. Never type-hint a model in an action (route model binding) and
+never call `findOrFail()` in a controller.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
-| `public function show(int $id) { $tag = Tag::findOrFail($id); }` | `public function show(Tag $tag)` |
+| `public function show(Tag $tag)` | `public function show(int $id)` with `$this->manager->show($id)` |
+| `public function show(int $id) { $tag = Tag::findOrFail($id); }` | `$this->repository->findOneOrFail($id)` in the manager |
 
-> **Why?** Binding removes a query and a `404` branch from every action and guarantees they all behave the same way.
+> **Why?** One explicit lookup path covers every case, including a lookup that depends on who is asking, and the
+> repository loads the relations the use case needs in the same query instead of a second one after binding.
 
 ### Define routes declaratively
 <!-- rule: LV10 -->
@@ -375,9 +378,9 @@ an unbounded `get()` from an endpoint.
 ### Keep models to mapping
 <!-- rule: LV12 -->
 
-A model holds table mapping, a `casts()` method (never the `$casts` property), relations with return types, local
-scopes marked `#[Scope]`, and accessors built with `Attribute::make()`. Never put business logic, HTTP concerns, or
-queries on other models into a model.
+A model holds table mapping, a `casts()` method (never the `$casts` property), relations with return types, and
+accessors built with `Attribute::make()`. Never put business logic, HTTP concerns, query scopes, or queries on other
+models into a model; a reusable query condition is a private method of the repository.
 
 <table>
     <thead>
@@ -616,13 +619,23 @@ $byGeo = $offers->groupBy('geo_id');
 ### Query through the model
 <!-- rule: LV20 -->
 
-Always start a query with `Model::query()`. Never use `DB::table()` for a table that has a model. Use raw SQL only
-through `selectRaw()` or `whereRaw()` with bindings.
+Always start a query with `Model::query()`; inside a repository start from `$this->model->newQuery()`. Never use
+`DB::table()` for a table that has a model. Use raw SQL only through `selectRaw()` or `whereRaw()` with bindings.
+
+**Exception:** `DB::table()` stays for a bulk `update` that must not write `updated_at`, and for a reporting query
+with joins or a self-join alias that selects columns no model has.
+
+A repository only reads ([fetch-only repository](README.md#fetch-only-repository)). Its base class is the
+application's own, never a third-party repository package. A manager writes one row through the model
+(`Top::query()->create()`, `$top->fill($data)->save()`, `$top->delete()`) and many rows through one statement
+(`OfferTop::query()->where('top_id', $id)->delete()`). A write is the only query a manager builds; every read is a
+repository method.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
 | `DB::table('tags')->where('name', $name)->first()` | `Tag::query()->where('name', $name)->first()` |
 | `->whereRaw("name = '$name'")` | `->whereRaw('LOWER(name) = ?', [$name])` |
+| `$this->repository->create($payload)` | `Tag::query()->create($payload)` in the manager |
 
 > **Why?** Going through the model keeps casts, scopes, and soft deletes applied, and bindings keep user input out of
 > the SQL string.
@@ -733,9 +746,9 @@ final class SyncSiteMetricsJob implements ShouldQueue, ShouldBeUnique
         return (string) $this->siteId;
     }
 
-    public function handle(SiteSyncManager $manager): void
+    public function handle(SiteSynchronizer $synchronizer): void
     {
-        $manager->handle($this->siteId);
+        $synchronizer->handle($this->siteId);
     }
 }
 ```
@@ -800,9 +813,17 @@ Never call `app()`, `resolve()`, or `App::make()` inside controllers, managers, 
 `handle()` body; type-hint the dependency instead. Facades are allowed for framework services: `Log`, `Cache`, `DB`,
 `Http`, `Storage`, `Event`, `Gate`.
 
+`app()` stays in three places where the framework offers no injection: a job's `failed()` method (Laravel calls it
+with the exception only, and a serialized job cannot hold services in its constructor), a trait used by an Eloquent
+model, and a form request's `prepareForValidation()` (Laravel calls it without the container). Everything else in a
+form request is injected: `rules()` and `authorize()` take dependencies as parameters, and a rule takes its
+repositories through the constructor. Keep the `app()` call in one private method with a declared return type.
+
+A resource takes what it needs through its constructor; the controller decides and passes it.
+
 | ❌ Wrong: | ✅ Right: |
 |---|---|
-| `$manager = app(TagCreateManager::class);` | `public function __construct(private TagCreateManager $manager)` |
+| `$manager = app(TagManager::class);` | `public function __construct(private TagManager $manager)` |
 
 > **Why?** A constructor lists everything a class needs; a `resolve()` call hides a dependency in the middle of a method
 > where neither the reader nor static analysis looks for it.
@@ -813,6 +834,11 @@ Never call `app()`, `resolve()`, or `App::make()` inside controllers, managers, 
 Never call `env()` outside a config file. Read values with typed getters (`config()->string()`, `integer()`,
 `boolean()`, `array()`) or inject them with `#[Config]`. Keep a module's settings in its own config file, merged by
 the module provider with `mergeConfigFrom()`.
+
+`env()` is allowed in a module's `config/` folder, because `mergeConfigFrom()` puts its values into the cached
+config. Add `app/Modules/*/config` to Larastan's `configDirectories` instead of ignoring
+`noEnvCallsOutsideOfConfig`. A config file published by a package stays in the root `config/` even when a single
+module reads it.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
@@ -964,7 +990,7 @@ error and never call `abort()` below the controller.
 
 ```php
 try {
-    $tag = $this->createManager->handle($name);
+    $tag = $this->manager->create($name);
 } catch (DuplicateTagException $exception) {
     return response()->json(
         ['message' => $exception->getMessage()],
@@ -1225,7 +1251,7 @@ when it has a class. Never invent a new folder name locally.
 |---|---|
 | `Routes/` | `api.php`, `web.php` |
 | `Controllers/`, `Requests/`, `Resources/`, `Middleware/`, `Policies/`, `Rules/` | the HTTP boundary |
-| `Managers/` | use cases |
+| `Managers/` | use cases: entity managers and job-named services |
 | `Services/` | the module service: the public API for other modules |
 | `Repositories/` | queries |
 | `Models/`, `Enums/`, `Data/`, `Exceptions/` | entities, enums, data classes, the module's exceptions |
@@ -1242,7 +1268,8 @@ when it has a class. Never invent a new folder name locally.
 <!-- rule: MA3 -->
 
 Always call in one direction inside a module: `Controller → Manager → Repository / Client → Model`. A controller
-calls only managers. Only managers and repositories run Eloquent queries; only clients touch the network.
+calls only managers. Repositories read and managers write ([Query through the model](#query-through-the-model));
+only clients touch the network.
 
 > **Why?** A fixed direction gives every kind of code exactly one place, which is the same separation that layered
 > folders give, without the extra nesting.
@@ -1265,7 +1292,7 @@ A manager returns a model, a `Collection`, a paginator, a data class, or a scala
 <td>
 
 ```php
-public function handle(): AnonymousResourceCollection
+public function list(): AnonymousResourceCollection
 {
     return TagResource::collection(
         $this->repository->findAll(),
@@ -1278,7 +1305,7 @@ public function handle(): AnonymousResourceCollection
 
 ```php
 /** @return Collection<int, Tag> */
-public function handle(): Collection
+public function list(): Collection
 {
     return $this->repository->findAll();
 }
@@ -1292,34 +1319,47 @@ public function handle(): Collection
 > **Why?** A manager that returns an HTTP response cannot be reused from a job, a command, or another module without
 > dragging the HTTP layer along.
 
-### Type manager signatures
+### Type manager input
 <!-- rule: MA5 -->
 
-Never accept `array $payload` in a manager. Use typed parameters, and a data class for more than 3 parameters or when
-the same arguments travel together.
+Accept `array $payload` in a manager only when the array comes from `FormRequest::validated()`. The form request is
+the single description of its fields, so never repeat them in a data class. Keep route IDs and models as separate
+typed parameters. Input that does not come from a form request (a queue message, a console command, another module)
+uses typed parameters or a class in `Data/`.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
-| `public function handle(array $payload): Tag` | `public function handle(string $name, ?int $teamId): Tag` |
-| `public function handle(array $filters): Collection` | `public function handle(TagFilter $filter): Collection` |
+| `$manager->update([...$request->validated(), 'id' => $id])` | `$manager->update($id, $request->validated())` |
+| `public function handle(array $message): void` in a queue consumer | `public function handle(SiteRemovedData $data): void` |
 
-> **Why?** An untyped array hides the contract from the IDE and static analysis and pushes validation back into the
-> method body.
+> **Why?** A data class next to a form request repeats every field and needs hand-written mapping between the two. An
+> array without a form request has no description at all, so there the types must carry it.
 
-### Name managers by use case
+### Separate entity managers from job services
 <!-- rule: MA6 -->
 
-Name a manager `<Entity><UseCase>Manager`. Never repeat the module name in front of the entity and never use a bare
-`Manager`, `Handler`, or `Processor`. Expose one public `handle()` by default; use several public methods only when
-they share dependencies and state.
+`Managers/` is the use-case layer: what the Laravel community calls an Action, Clean Architecture a use case
+interactor, and CQRS a command handler. It holds two kinds of class, named as the codex names specific services (`TN1`):
+
+- `<Entity>Manager` is the CRUD of one entity, one public method each: `list()`, `show()`, `create()`, `update()`,
+  `delete()`.
+- `<Entity><Job>er` is every other use case, one job per class, usually a single `handle()`: `TopDuplicator`,
+  `DomainPageSynchronizer`, `BrandOptionProvider`.
+
+Move a CRUD action out of the manager into its own class (`DomainPageCreator`) only when it needs a dependency the
+other methods never touch. Never repeat the module name in front of the entity and never use a bare `Manager`,
+`Handler`, or `Processor`.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
-| `Gsc\Managers\GscSiteSyncManager` | `Gsc\Managers\SiteSyncManager` |
-| `Dashboard\Managers\Handler` | `Dashboard\Managers\OverviewManager` |
+| `TagCreateManager::handle()` and `TagUpdateManager::handle()` | `TagManager::create()` and `TagManager::update()` |
+| `TopDuplicationManager` | `TopDuplicator` |
+| `TopManager::syncFromSheet()` | `TopSheetImporter::handle()` |
+| `Gsc\Managers\GscSiteSyncManager` | `Gsc\Managers\SiteSynchronizer` |
 
-> **Why?** A name built from the use case tells you what the class does and stops it from growing a second, unrelated
-> job.
+> **Why?** A class per CRUD action leaves most classes as a one-line call to the repository and repeats the code that
+> create and update share. When `Manager` also names every other use case, the suffix says nothing; a job noun tells
+> you what the class does before you open it.
 
 ### Write interfaces only at a boundary
 <!-- rule: MA7 -->
@@ -1363,10 +1403,11 @@ $this->app->bind(TagServiceInterface::class, TagService::class);
 ### Expose a module through its service
 <!-- rule: MA8 -->
 
-Other modules call a module only through `Contracts/<Capability>ServiceInterface`, implemented by
-`Services/<Capability>Service`. The service holds no logic: every method delegates to one manager or repository.
-Create it when the first foreign consumer appears. Name it for a capability and split it beyond 7 methods. Use the
-`Service` suffix for this role only; a class with logic is a manager.
+Other modules call a module only through its service: `Contracts/<Module>ServiceInterface`, implemented by
+`Services/<Module>Service` (`CatalogServiceInterface` ← `CatalogService`). A module has one service. The service
+holds no logic: every method delegates to one manager or repository. Create it when the first foreign consumer
+appears. Beyond 10 methods split it by capability (`CatalogImportServiceInterface`). Use the `Service` suffix for
+this role only; a class with logic is a manager.
 
 ```php
 final readonly class CatalogService implements CatalogServiceInterface
@@ -1396,14 +1437,15 @@ final readonly class CatalogService implements CatalogServiceInterface
 <!-- rule: MA9 -->
 
 From another module import only `Contracts/`, `Data/`, `Enums/`, `Events/`, and `Exceptions/`. Service methods take
-and return data classes, enums, scalars, and IDs. Never import another module's `Controllers/`, `Requests/`,
-`Routes/`, `Middleware/`, `Managers/`, `Services/`, `Repositories/`, `Clients/`, `Jobs/`, `Listeners/`, `Policies/`,
-or `Support/`.
+and return data classes, enums, scalars, and IDs, and may take and return a model of their own module (`create():
+Brand`); the caller only reads that model and hands it back to the service. Never import another module's
+`Controllers/`, `Requests/`, `Routes/`, `Middleware/`, `Managers/`, `Services/`, `Repositories/`, `Clients/`,
+`Jobs/`, `Listeners/`, `Policies/`, or `Support/`.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
 | `use App\Modules\Gsc\Repositories\SiteRepository;` | `use App\Modules\Gsc\Contracts\GscServiceInterface;` |
-| `use App\Modules\Gsc\Managers\SiteSyncManager;` | `use App\Modules\Gsc\Data\SiteData;` |
+| `use App\Modules\Gsc\Managers\SiteSynchronizer;` | `use App\Modules\Gsc\Data\SiteData;` |
 
 > **Why?** Whatever another module imports becomes an API the owner can no longer change freely; a small public surface
 > keeps the rest of the module private.
@@ -1491,6 +1533,9 @@ final class TopPublishedEvent implements ShouldDispatchAfterCommit
 The module that writes a table owns its model, factory, repository, and transaction. Never write another module's
 table, and never update another module's rows inside your transaction.
 
+Another module that needs a row written calls the owner's service (`$this->brandService->create($name)`), never the
+owner's model or repository.
+
 > **Why?** One owner per table means one place where its invariants are enforced; two writers means two sets of rules
 > that drift apart.
 
@@ -1519,13 +1564,13 @@ logger, config, or container from it.
 ### Wire a module in its provider
 <!-- rule: MA14 -->
 
-Every module has `<Module>ServiceProvider` extending `Shared\Providers\BaseServiceProvider`, listed in
+Every module has `<Module>ServiceProvider` extending `Shared\Providers\AbstractServiceProvider`, listed in
 `bootstrap/providers.php` in dependency order. It binds the module service and client interfaces, loads the module's
 routes, registers commands with `$this->commands()`, listeners with `Event::listen()`, and merges module config.
 Never wire a module in `AppServiceProvider`.
 
 ```php
-final class TagServiceProvider extends BaseServiceProvider
+final class TagServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
@@ -1563,13 +1608,14 @@ after. Never mix a move with a behaviour change in one commit.
 > **Why?** A commit that only moves files can be reviewed by its test result; one that also changes behaviour hides the
 > change inside hundreds of renamed lines.
 
-### Respect size targets
+### Split by responsibility, not by size
 <!-- rule: MA17 -->
 
-Keep a controller action within 10 lines, a manager within 150, a repository within 200, a model within 150, and a
-`Support/` class within 120. Split by use case or by aggregate when a class goes over.
+Set no line limit for a class. A controller action validates, calls one manager and builds the response.
+A repository serves one aggregate. A model keeps casts and relations, and its query scopes move to the repository.
+A `Support/` class does one job. Split a manager when a method needs a dependency the other methods never touch.
 
-> **Why?** A class over the target is usually two concerns sharing a file; the limit is the prompt to look for the seam.
+> **Why?** A line count says nothing about cohesion: a long repository of one aggregate is fine, and a short class with two jobs is not.
 
 ---
 
