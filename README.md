@@ -3133,11 +3133,29 @@ event dispatcher. Use real instances of models, enums, and pure services. Prefer
 This limits the doubles of a unit test. A functional or API test runs against the real database and replaces only
 what leaves the application: HTTP clients, the clock, the mailer.
 
+**Exception: forcing a failure.** A double of an application class is allowed only when all four hold:
+
+1. the test asserts how the code reacts to a failure (rollback, rethrow, retry), not what the doubled class does;
+2. no real data, database state or faked boundary can make that failure happen;
+3. the double only throws, it never returns substitute data;
+4. a comment above the double says why real data cannot trigger the failure.
+
+A double that returns data, or that stands in for a failure real data could cause (a duplicate row, a missing
+record), is still a violation: build that state in the database instead.
+
+**The logger is no boundary.** Assert the outcome (rows, response, exception), not the log line. Assert the log only
+when the entry is the requirement: a security or audit record (no token in the log, a refused account takeover), the
+only trace of a skipped change or of a failure that returns no error, or a level the operator alerts on. Then assert
+with a spy after the act (Laravel: `Log::spy()` and `shouldHaveReceived()`), not a mock with expectations set up
+front: a mock fails on any other log call, so one added debug line breaks the test.
+
 | ❌ Wrong:                                                | ✅ Right:                                      |
 |---------------------------------------------------------|-----------------------------------------------|
 | `$this->createMock(ProductCreateModel::class)`          | `new ProductCreateModel()` with properties set |
 | `$this->createMock(UserCreatedEvent::class)`            | `new UserCreatedEvent($user)`                 |
 | mock of a pure `PriceCalculator`                        | the real `PriceCalculator`                    |
+| mock of `DomainCreator` returning a fake duplicate      | the duplicate row created in the database      |
+| `Log::shouldReceive('info')->once()` beside a DB check  | the DB check alone                             |
 
 > **Why?** A mock of a value or a pure class tests the mock's configuration instead of the code, and breaks on every
 > refactor.
