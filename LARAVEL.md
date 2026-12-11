@@ -232,6 +232,13 @@ Always express permission checks as a `Policy` and call it through `Gate::author
 `authorize()`, or `->can()` on the route. Never write an inline role or permission `if` in a controller or manager.
 Link a module model to its policy with `#[UsePolicy]`.
 
+`Gate::authorize()` in a manager is allowed when the model it checks is first loaded there and the controller has
+only the id: it calls the policy, so it is not an inline check.
+
+Narrowing a list to what the user may see is not an authorization check and stays in the manager
+(`if (!$user->hasAllProjectAccess()) { $payload['user_id'] = $user->id; }` before the repository call): a policy
+answers yes or no for one model and cannot filter a list.
+
 <table>
     <thead>
         <tr>
@@ -631,6 +638,10 @@ application's own, never a third-party repository package. A manager writes one 
 (`OfferTop::query()->where('top_id', $id)->delete()`). A write is the only query a manager builds; every read is a
 repository method.
 
+A query built on a relation (`$top->tags()->get()`, `$brand->offers()->exists()`) is a read like any other and goes to
+the repository; reading the loaded relation (`$top->tags`) is not a query. A policy follows the same rule: it injects
+its own module's repository, or another module's service, through its constructor.
+
 | ❌ Wrong: | ✅ Right: |
 |---|---|
 | `DB::table('tags')->where('name', $name)->first()` | `Tag::query()->where('name', $name)->first()` |
@@ -895,7 +906,11 @@ public function __construct(
 <!-- rule: LV30 -->
 
 Take the user in the controller from the request or `#[CurrentUser]` and pass it to the manager as a typed argument.
-Never call `auth()` or `Auth::` in a manager or a repository.
+Never call `auth()` or `Auth::` in a manager, a repository, or a validation rule.
+
+A form request hands the user to a rule through the rule's constructor. It takes the user in `rules()` as
+`#[CurrentUser] ?User $user`: nullable, because API docs generators call `rules()` with no user. A rule that gets
+no user fails the field.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|

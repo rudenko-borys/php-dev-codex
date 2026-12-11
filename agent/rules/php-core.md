@@ -10,7 +10,7 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 - **TC3 Comparison order**: variable on the left, constant on the right: `$value === null`, never `null === $value`.
 - **TC4 Compare booleans directly**: `return $valid;` not `return $valid === true;`. Exception: non-bool values (`strpos(...) === false`).
 - **TC5 Check things explicitly**: never `empty()`. Use `$value === null`, `$array !== []`, `$string !== ''`, `$object !== null`, `count($countable) > 0`.
-- **TC6 Avoid mixed and untyped arrays**: no `mixed`; a method that always throws returns `never`; bare `array` needs an element-type PHPDoc (CO2).
+- **TC6 Avoid mixed and untyped arrays**: no `mixed`; a method that always throws returns `never`; bare `array` needs an element-type PHPDoc (CO2). `mixed` stays in three places: a signature the framework dictates (`ValidationRule::validate(string $attribute, mixed $value, Closure $fail)`), a generic callback documented with `@template`, and raw external input before it is validated or narrowed.
 - **TC7 Pass static analysis**: code passes PHPStan 2 at the project level (`max` = level 10 for new projects) with zero errors. Resolve in order: fix the code → narrow untyped vendor values with `if (!$value instanceof T) { throw ...; }` (`/** @var */` only when a check is impossible) → stub file for wrong vendor PHPDoc → `@phpstan-ignore` only for a confirmed PHPStan/vendor bug with identifier + issue link on the same line.
 
 ## Control flow
@@ -44,7 +44,7 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 - **CM1 Control scope via visibility**: `private` by default, `protected` only for subclass access, `public` only for external callers.
 - **CM2 Write small and understandable methods**: max 50 lines per method. Exception: declarative config (schemas, form layouts).
 - **CM3 Use immutable dates**: `DateTimeImmutable` only, never `DateTime`.
-- **CM4 Use readonly classes and properties**: prefer `readonly` classes and properties; services are always `readonly`. Exception: classes with internal mutable state (cache, memoization) and Models filled from outside (readonly props can only be set inside the class). If only one property mutates, keep the class readonly and declare that property `public private(set)` instead.
+- **CM4 Use readonly classes and properties**: prefer `readonly` classes and properties; services are always `readonly`. Exception: classes with internal mutable state (cache, memoization) Models filled from outside (readonly props can only be set inside the class), classes the framework mutates after construction, and classes without instance state (only static methods or constants), where `readonly` changes nothing. If only one property mutates, keep the class readonly and declare that property `public private(set)` instead.
 - **CM5 Make classes final**: `final` on every class except `Abstract*` bases, Doctrine entities, and classes a framework subclasses.
 - **CM6 Use constructor property promotion**: dependencies and fields as promoted constructor properties; no separate declaration + assignment.
 - **CM7 Order class members**: constants → properties → constructor → public → protected → private; callee directly below its first caller.
@@ -61,7 +61,7 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 ## Exceptions
 
 - **EX1 Throw specific exceptions**: never `throw new Exception`; domain exceptions extend the fitting SPL exception (may be empty), standard errors use SPL directly (`InvalidArgumentException`).
-- **EX2 Catch specific exceptions**: never catch `Exception` / `Throwable`. Exception: wrapping vendor code that throws the base class.
+- **EX2 Catch specific exceptions**: never catch `Exception` / `Throwable`. Exception: wrapping vendor code that throws the base class. Also allowed at an entry point nothing above will handle (queued job, queued listener, auth callback): `catch (Throwable)` that logs the context and rethrows or fails the job; it never returns a value in place of the error.
 - **EX3 Extract try catch blocks**: `try` body and `catch` body are each a single statement: one method call (an assignment of one call counts), one `return` of a fallback, or one `throw` of a wrapping exception.
 - **EX4 Create a base exception per domain**: `abstract class ImportException extends RuntimeException`; every exception of that domain extends it.
 - **EX5 Never swallow exceptions**: every `catch` rethrows (wrapped, with `previous`), logs at `error` with the exception in context, or returns a fallback that is part of the method's contract (`?T` on a `find*`, an empty collection). No empty catch; no `return null` from a method whose name promises a result.

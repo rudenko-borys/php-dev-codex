@@ -273,7 +273,9 @@ PHPDoc, see [Document array element types with PHPDoc](#document-array-element-t
 | `function fail(string $message): void` | `function fail(string $message): never`             |
 
 **Exception:** `mixed` in a generic boundary that really accepts anything (a serializer, a cache adapter), documented
-with a PHPDoc that narrows it where possible.
+with a PHPDoc that narrows it where possible. The same holds for a signature the framework dictates
+(`ValidationRule::validate(string $attribute, mixed $value, Closure $fail)`), a generic callback documented with
+`@template`, and raw external input (a queue payload, a decoded response) before it is validated or narrowed.
 
 > **Why?** Static analysis can only verify what is declared. `mixed` turns every consumer into a guess and hides
 > type errors until runtime.
@@ -1361,7 +1363,9 @@ final readonly class Coordinates
 **Exception:** when a class requires internal state mutation (e.g., for memoization, caching, or tracking internal
 lifecycle changes), and Models (DTOs) whose properties are filled from outside after construction (see
 [Model without defaults](#model-without-defaults)): a `readonly` property can only be initialised from inside its
-class, so such models stay non-readonly.
+class, so such models stay non-readonly. Classes the framework mutates after construction (a form request, a
+queued job, a console command) and classes without instance state (only static methods or constants) stay
+non-readonly too: there `readonly` changes nothing or breaks the framework.
 
 When only one property needs internal mutation, keep the rest `readonly` and declare that property with asymmetric
 visibility (`public private(set) int $hits = 0;`) instead of dropping `readonly` from the whole class.
@@ -1618,6 +1622,10 @@ try {
 </table>
 
 **Exception:** only catch the base `Exception` class when it comes from vendor code.
+
+**Exception:** at an entry point nothing above will handle (a queued job, a queued listener, an auth callback),
+`catch (Throwable)` is allowed when it logs the context and rethrows or fails the job. It never returns a value in
+place of the error.
 
 > **Why?** Catching specific exceptions makes it clear what error is expected and where it comes from.
 
