@@ -47,6 +47,7 @@ heading (`<!-- rule: XX -->`). [RULE_FORMAT](RULE_FORMAT.md) describes how to wr
     * [Avoid output arguments](#avoid-output-arguments)
     * [Use null-safe operators](#use-null-safe-operators)
     * [Use array search functions](#use-array-search-functions)
+    * [Pipe chains of nested calls](#pipe-chains-of-nested-calls)
 - [Strings and formatting](#strings-and-formatting)
     * [Use quotes properly](#use-quotes-properly)
     * [Prefer sprintf for string concatenation](#prefer-sprintf-for-string-concatenation)
@@ -1048,6 +1049,67 @@ Use `in_array($needle, $haystack, strict: true)` for a plain membership test; `a
 
 > **Why?** The function name states the intent (find one, check any, check all) that a loop with a `break` forces the
 > reader to reconstruct, and there is no loop variable or flag left behind.
+
+### Pipe chains of nested calls
+<!-- rule: VP10 -->
+
+Use the pipe operator `|>` when three or more calls are nested and every step takes the previous result as its only
+argument: write each step as a first-class callable on its own line. Never wrap a step in a closure only to make it fit
+the pipe, and never pipe two calls.
+
+<table>
+    <thead>
+        <tr>
+            <th>❌ Wrong:</th>
+            <th>✅ Right:</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+<td>
+
+```php
+$slug = rawurlencode(mb_strtolower(mb_trim($title)));
+```
+
+</td>
+<td>
+
+```php
+$slug = $title
+    |> mb_trim(...)
+    |> mb_strtolower(...)
+    |> rawurlencode(...);
+```
+
+</td>
+        </tr>
+        <tr>
+<td>
+
+```php
+$path = $value
+    |> mb_trim(...)
+    |> mb_strtolower(...)
+    |> (static fn(string $path): string => mb_rtrim($path, '/'));
+```
+
+</td>
+<td>
+
+```php
+$path = mb_rtrim(mb_strtolower(mb_trim($value)), '/');
+```
+
+</td>
+        </tr>
+    </tbody>
+</table>
+
+Exception: a chain where a step needs a second argument stays nested, as in the second row.
+
+> **Why?** A pipe reads top to bottom in the order the calls run, while nested calls read inside out. A closure wrapper
+> adds more noise than the nesting it removes, and an IDE conversion can silently swap a step for another callable.
 
 ## Strings and formatting
 

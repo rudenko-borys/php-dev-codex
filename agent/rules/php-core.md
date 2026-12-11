@@ -31,6 +31,7 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 - **VP7 Avoid output arguments**: return results; no `&` references, no "pass a model in to fill it". Exception: built-ins like `preg_match`.
 - **VP8 Use null-safe operators**: `$user?->getEmail()`, `$options['limit'] ?? 10` instead of `isset`/ternary/`if` for null. Max two `?->` in a chain.
 - **VP9 Use array search functions**: `array_find()`, `array_find_key()`, `array_any()`, `array_all()`, `array_first()`, `array_last()` instead of a `foreach` that searches and breaks or `reset()`/`end()`. Plain membership stays `in_array(..., strict: true)`.
+- **VP10 Pipe chains of nested calls**: 3+ nested calls where each step takes the previous result as its only argument → `$title |> mb_trim(...) |> mb_strtolower(...) |> rawurlencode(...)`, one step per line. Never wrap a step in a closure to fit the pipe (a step with a second argument keeps the chain nested); never pipe two calls.
 
 ## Strings and formatting
 
