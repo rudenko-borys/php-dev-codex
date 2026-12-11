@@ -3143,6 +3143,11 @@ what leaves the application: HTTP clients, the clock, the mailer.
 A double that returns data, or that stands in for a failure real data could cause (a duplicate row, a missing
 record), is still a violation: build that state in the database instead.
 
+**Exception: a race.** A single-threaded test cannot run the concurrent request that the code guards against (a
+row inserted or removed between two steps). In a test of that guard only, the double may return the state that
+concurrent request would leave, and nothing else; the comment above the double names that request. A double that
+returns any other data is still a violation.
+
 **The logger is no boundary.** Assert the outcome (rows, response, exception), not the log line. Assert the log only
 when the entry is the requirement: a security or audit record (no token in the log, a refused account takeover), the
 only trace of a skipped change or of a failure that returns no error, or a level the operator alerts on. Then assert
@@ -3155,6 +3160,7 @@ front: a mock fails on any other log call, so one added debug line breaks the te
 | `$this->createMock(UserCreatedEvent::class)`            | `new UserCreatedEvent($user)`                 |
 | mock of a pure `PriceCalculator`                        | the real `PriceCalculator`                    |
 | mock of `DomainCreator` returning a fake duplicate      | the duplicate row created in the database      |
+| stub returning `null` with no comment                   | stub returning `null`, commented "the row was deleted by a concurrent request between insert and lookup" |
 | `Log::shouldReceive('info')->once()` beside a DB check  | the DB check alone                             |
 
 > **Why?** A mock of a value or a pure class tests the mock's configuration instead of the code, and breaks on every

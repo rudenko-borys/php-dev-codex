@@ -66,7 +66,7 @@ exists in the project's version: look it up before writing code.
 
 - **LV40 Test features through HTTP**: `getJson()` / `postJson()` against the route, then `assertStatus`, `assertJsonPath`, `assertJsonStructure`, `assertDatabaseHas`, `assertModelMissing`. One test class per endpoint or use case, mirrored under `tests/Feature/<Module>/` (TS1).
 - **LV41 Build data with factories** (TS7): every model has a factory with named states; build graphs with `for()`, `has()`, `recycle()`; never insert rows by hand or repeat attribute arrays.
-- **LV42 Fake the edges, not the application** (TS6): `Http::fake()` + `Http::preventStrayRequests()`, `Queue::fake()`, `Bus::fake()`, `Event::fake()`, `Mail::fake()`, `Notification::fake()`, `Storage::fake()`, `Exceptions::fake()`, `Sleep::fake()`. Mock only a `Clients/` interface. The database is real: the repo's refresh trait plus factories.
+- **LV42 Fake the edges, not the application** (TS6): `Http::fake()` + `Http::preventStrayRequests()`, `Queue::fake()`, `Bus::fake()`, `Event::fake()`, `Mail::fake()`, `Notification::fake()`, `Storage::fake()`, `Exceptions::fake()`, `Sleep::fake()`. Mock only a `Clients/` interface, plus the TS6 failure and race exceptions. The database is real: the repo's refresh trait plus factories.
 - **LV43 Control time in tests**: `$this->travelTo(...)` / `$this->freezeTime()`; never `sleep()` or real clock reads.
 - **LV44 Test both sides of authorization**: `$this->actingAs($user)` with a factory user holding the needed role/permission; one test for the allowed case, one for `403`.
 - **LV45 Write PHPUnit tests**: `php artisan make:test --phpunit`; attributes (`#[DataProvider]`, `#[Test]`), no docblock annotations, no Pest.

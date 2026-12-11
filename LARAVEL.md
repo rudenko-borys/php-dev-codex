@@ -1143,7 +1143,7 @@ insert rows by hand and never repeat attribute arrays across tests.
 
 Use the framework fakes: `Http::fake()` with `Http::preventStrayRequests()`, `Queue::fake()`, `Bus::fake()`,
 `Event::fake()`, `Mail::fake()`, `Notification::fake()`, `Storage::fake()`, `Exceptions::fake()`, `Sleep::fake()`.
-Mock only an interface in `Clients/`. Use the real database with the project's refresh trait and factories.
+Mock only an interface in `Clients/`, plus the failure and race exceptions of TS6. Use the real database with the project's refresh trait and factories.
 
 <table>
     <thead>
