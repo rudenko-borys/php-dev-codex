@@ -1421,8 +1421,9 @@ $this->app->bind(TagServiceInterface::class, TagService::class);
 Other modules call a module only through its service: `Contracts/<Module>ServiceInterface`, implemented by
 `Services/<Module>Service` (`CatalogServiceInterface` ← `CatalogService`). A module has one service. The service
 holds no logic: every method delegates to one manager or repository. Create it when the first foreign consumer
-appears. Beyond 10 methods split it by capability (`CatalogImportServiceInterface`). Use the `Service` suffix for
-this role only; a class with logic is a manager.
+appears. Split it by capability (`CatalogImportServiceInterface`) only when its methods serve different consumers or
+different scenarios; methods the same consumers use together stay in one service. Ten public methods is a signal to
+review the service, not a limit. Use the `Service` suffix for this role only; a class with logic is a manager.
 
 ```php
 final readonly class CatalogService implements CatalogServiceInterface
@@ -1447,6 +1448,10 @@ final readonly class CatalogService implements CatalogServiceInterface
 
 > **Why?** One small entry point is a contract the owning module can keep stable while it changes everything behind it.
 > This is the [composite service](README.md#composite-service) of the codex, used as the module's public API.
+> No source sets a size for a module's API: it grows with real use cases and splits into focused contracts, never into
+> [one giant facade with fifty unrelated methods](https://wendelladriel.com/blog/modular-monoliths-creating-real-boundaries-before-reaching-for-microservices).
+> The ten comes from the [PHPMD `TooManyPublicMethods`](https://phpmd.org/rules/codesize.html) default, which marks a
+> class as a refactoring suspect, so it triggers a review; splitting by count alone would scatter one consumer's calls.
 
 ### Import only the public surface
 <!-- rule: MA9 -->
