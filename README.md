@@ -479,7 +479,8 @@ Keep every `if` short and flat. Apply these in order:
   the `if`.
 - Invert heavy blocks: when the `if` body is longer than its `else`, reverse the condition so the long path is the
   top-level code.
-- Never nest `if` deeper than two levels; extract a method instead.
+- Never nest deeper than two levels; extract a method instead. A loop counts as a level: a `foreach` in a `foreach`
+  with an `if` inside is three.
 
 <table>
     <thead>
@@ -780,7 +781,9 @@ $this->createUser(
     </tbody>
 </table>
 
-**Exception:** variadic parameters (`sprintf`, `max`, `array_merge`) cannot be named; pass them positionally.
+**Exception:** variadic parameters (`sprintf`, `max`, `array_merge`) cannot be named; pass them positionally. A boolean
+that is the value a query builder condition compares with (`->where('is_active', true)`) also stays positional: naming
+it would give `operator: true`.
 
 > **Why?** Named arguments document the meaning of each value at the call site, especially for booleans and long
 > argument lists.
@@ -1684,7 +1687,9 @@ single call in the `try` body.
 <!-- rule: EX4 -->
 
 Each domain (bundle or domain folder) declares one abstract base exception (`ImportException`) that extends the
-matching SPL exception. Every concrete exception of that domain extends the base.
+matching SPL exception. Every concrete exception of that domain extends the base, and nothing else. Behaviour shared
+across domains (how the exception is rendered as an HTTP error, whether it is reported) comes from a trait or an
+interface, never from a second base class.
 
 ```php
 abstract class ImportException extends RuntimeException
@@ -3024,7 +3029,9 @@ final readonly class SamsaraGpsProvider implements GpsProviderInterface
 <!-- rule: AD10 -->
 
 Validate and convert raw input (request bodies, CLI arguments, form data) in the `Presentation` layer, before it
-becomes a Model. Services receive fully typed, already valid models and never re-check basic shape.
+becomes a Model. Services receive fully typed, already valid models and never re-check basic shape. For a response of
+a third-party service the boundary is its client class: it returns a typed object, and a service never inspects the
+raw response array.
 
 | ❌ Wrong:                                                      | ✅ Right:                                                           |
 |---------------------------------------------------------------|--------------------------------------------------------------------|
@@ -3082,6 +3089,9 @@ applies to tests too). Never name a test after the method alone.
 Write every test in three visible blocks separated by a blank line: set up the inputs, perform exactly one call,
 assert the outcome. Put shared setup in `setUp()` or a builder, not in a helper that also asserts.
 
+**Exception:** a framework test call that declares its expectations before the run stays chained, for example
+Laravel's `$this->artisan(...)->expectsOutput(...)->assertExitCode(0)`.
+
 ```php
 public function testGetThrowsWhenProductIsMissing(): void
 {
@@ -3102,6 +3112,10 @@ public function testGetThrowsWhenProductIsMissing(): void
 
 Each test calls the method under test once and asserts the result of that one call. Don't chain "create, then
 update, then delete" in one test; write three tests.
+
+**Exception:** when the repetition itself is the behaviour under test (idempotency, debounce, a second run that must
+change nothing), the test calls the code twice. State that a builder can produce is still built with the builder, not
+with a first call.
 
 > **Why?** When a multi-step test fails, the name no longer says what broke. One action per test keeps the failure
 > and the name aligned.
@@ -3187,7 +3201,9 @@ instead of repeating constructor calls or array literals in every test. One buil
 <!-- rule: TS8 -->
 
 Choose values that say why they were chosen: `'user@example.com'`, `'expired-token'`, `self::MISSING_PRODUCT_ID`.
-Never copy production records, real names, or real identifiers into tests.
+Never copy production records, real names, or real identifiers into tests. Real means yours or a third party's:
+project, team and customer names, live domains, mailboxes. Invent the names and use reserved domains (`*.test`,
+`*.example`).
 
 | ❌ Wrong:                               | ✅ Right:                                  |
 |----------------------------------------|-------------------------------------------|

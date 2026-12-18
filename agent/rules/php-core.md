@@ -18,14 +18,14 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 - **CF1 Prefer match expressions**: `match` instead of `switch`; `match` is an expression returning a value, strict comparison, throws `UnhandledMatchError` on unexpected subject.
 - **CF2 Avoid assignments in conditions**: assign on its own line, then test. Exception: `while` condition.
 - **CF3 Avoid unnecessary nesting**: `if ($first && $second)` instead of nested `if`s.
-- **CF4 Keep if statements simple**: value-only `if/else` → ternary or `match`; 3+ single-expression branches → `match (true)`; guard clauses return early; invert when the `if` body is longer than the `else`; never nest deeper than 2 levels, extract a method.
+- **CF4 Keep if statements simple**: value-only `if/else` → ternary or `match`; 3+ single-expression branches → `match (true)`; guard clauses return early; invert when the `if` body is longer than the `else`; never nest deeper than 2 levels, extract a method; a loop counts as a level (`foreach` in `foreach` with an `if` inside is three).
 
 ## Variables and parameters
 
 - **VP1 Avoid unnecessary variables**: no `$result = ...; return $result;` (search loops: see VP9). Keep a variable only when it names a complex condition.
 - **VP2 Don't reuse variables for different states**: each transformation gets a new descriptive name (`$name`, `$fullName`, `$filteredFullName`).
 - **VP3 Reduce function parameters**: max 3 parameters; group more into a Model. Exception: constructors with promoted dependencies; a specific service with more than 5 dependencies is split, a composite service has no limit.
-- **VP4 Use named arguments**: required for multiline calls and for every boolean argument. Exception: variadic parameters (`sprintf`, `max`, `array_merge`).
+- **VP4 Use named arguments**: required for multiline calls and for every boolean argument. Exception: variadic parameters (`sprintf`, `max`, `array_merge`), and a boolean that is the value a query builder condition compares with (`->where('is_active', true)`): naming it would give `operator: true`.
 - **VP5 Name numbers and complex regexes**: magic numbers and regexes become `self::` constants (`GRAMS_IN_KILOGRAM`, `E164_PHONE_PATTERN`).
 - **VP6 Avoid flag arguments**: no `bool` parameter that switches behaviour; split into two methods or pass an enum. Exception: a boolean that is data (`active: true`) passed as a named argument.
 - **VP7 Avoid output arguments**: return results; no `&` references, no "pass a model in to fill it". Exception: built-ins like `preg_match`.
@@ -63,7 +63,7 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 - **EX1 Throw specific exceptions**: never `throw new Exception`; domain exceptions extend the fitting SPL exception (may be empty), standard errors use SPL directly (`InvalidArgumentException`).
 - **EX2 Catch specific exceptions**: never catch `Exception` / `Throwable`. Exception: wrapping vendor code that throws the base class. Also allowed at an entry point nothing above will handle (queued job, queued listener, auth callback): `catch (Throwable)` that logs the context and rethrows or fails the job; it never returns a value in place of the error.
 - **EX3 Extract try catch blocks**: `try` body and `catch` body are each a single statement: one method call (an assignment of one call counts), one `return` of a fallback, or one `throw` of a wrapping exception.
-- **EX4 Create a base exception per domain**: `abstract class ImportException extends RuntimeException`; every exception of that domain extends it.
+- **EX4 Create a base exception per domain**: `abstract class ImportException extends RuntimeException`; every exception of that domain extends it, and nothing else. Behaviour shared across domains (how the exception is rendered as an HTTP error, whether it is reported) comes from a trait or an interface, never from a second base class.
 - **EX5 Never swallow exceptions**: every `catch` rethrows (wrapped, with `previous`), logs at `error` with the exception in context, or returns a fallback that is part of the method's contract (`?T` on a `find*`, an empty collection). No empty catch; no `return null` from a method whose name promises a result.
 - **EX6 Write exception messages consistently**: full sentence, capitalised, ends with a period, value in quotes: `sprintf('Product "%d" was not found.', $id)`. Structured data goes through constructor args/getters too.
 

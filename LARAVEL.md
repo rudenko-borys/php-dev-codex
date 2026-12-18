@@ -294,18 +294,18 @@ fields. A resource never runs a query.
 <td>
 
 ```php
-return response()->json($top->load('brand'));
+return response()->json($product->load('brand'));
 ```
 
 </td>
 <td>
 
 ```php
-return TopResource::make($top);
+return ProductResource::make($product);
 
-// TopResource
+// ProductResource
 'brand' => BrandResource::make($this->whenLoaded('brand')),
-'offers_count' => $this->whenCounted('offers'),
+'variants_count' => $this->whenCounted('variants'),
 ```
 
 </td>
@@ -355,7 +355,7 @@ Use `Route::apiResource()` for CRUD, an invokable controller for a single action
 
 ```php
 Route::prefix('v1/tags')
-    ->middleware('auth:sso')
+    ->middleware('auth:sanctum')
     ->name('tags.')
     ->group(function (): void {
         Route::apiResource('/', TagController::class)->only(['index', 'store']);
@@ -401,13 +401,13 @@ models into a model; a reusable query condition is a private method of the repos
 <td>
 
 ```php
-protected $casts = ['status' => TopStatusEnum::class];
+protected $casts = ['status' => ProductStatusEnum::class];
 
 public function publish(): void
 {
-    $this->status = TopStatusEnum::Published;
+    $this->status = ProductStatusEnum::Published;
     $this->save();
-    Http::post(config('widget.url'), ['id' => $this->id]);
+    Http::post(config('storefront.url'), ['id' => $this->id]);
 }
 ```
 
@@ -417,7 +417,7 @@ public function publish(): void
 ```php
 protected function casts(): array
 {
-    return ['status' => TopStatusEnum::class];
+    return ['status' => ProductStatusEnum::class];
 }
 
 /** @return BelongsTo<Brand, $this> */
@@ -530,9 +530,9 @@ no lazy loading and no access to unselected attributes.
 <td>
 
 ```php
-$tops = Top::query()->paginate();
+$products = Product::query()->paginate();
 
-// TopResource
+// ProductResource
 'brand' => $this->brand->name,
 ```
 
@@ -540,9 +540,9 @@ $tops = Top::query()->paginate();
 <td>
 
 ```php
-$tops = Top::query()
+$products = Product::query()
     ->with('brand:id,name')
-    ->withCount('offers')
+    ->withCount('variants')
     ->paginate();
 ```
 
@@ -590,6 +590,9 @@ Always use `chunkById()`, `lazyById()`, or `cursor()` for anything unbounded: co
 Transform Eloquent results with collection methods (`map`, `filter`, `keyBy`, `groupBy`, `partition`, `sum`) and use
 `Str::`, `Arr::`, `Number::`, and `Uri` instead of manual string and array plumbing.
 
+**Exception:** a single native call (`array_key_exists()`, `str_contains()`, one `array_map()`) is not plumbing and
+stays. Plumbing is a loop that builds a string or an array, or native calls nested in each other.
+
 <table>
     <thead>
         <tr>
@@ -602,10 +605,10 @@ Transform Eloquent results with collection methods (`map`, `filter`, `keyBy`, `g
 <td>
 
 ```php
-$byGeo = [];
+$byWarehouse = [];
 
-foreach ($offers as $offer) {
-    $byGeo[$offer->geo_id][] = $offer;
+foreach ($variants as $variant) {
+    $byWarehouse[$variant->warehouse_id][] = $variant;
 }
 ```
 
@@ -613,7 +616,7 @@ foreach ($offers as $offer) {
 <td>
 
 ```php
-$byGeo = $offers->groupBy('geo_id');
+$byWarehouse = $variants->groupBy('warehouse_id');
 ```
 
 </td>
@@ -634,12 +637,12 @@ with joins or a self-join alias that selects columns no model has.
 
 A repository only reads ([fetch-only repository](README.md#fetch-only-repository)). Its base class is the
 application's own, never a third-party repository package. A manager writes one row through the model
-(`Top::query()->create()`, `$top->fill($data)->save()`, `$top->delete()`) and many rows through one statement
-(`OfferTop::query()->where('top_id', $id)->delete()`). A write is the only query a manager builds; every read is a
+(`Product::query()->create()`, `$product->fill($data)->save()`, `$product->delete()`) and many rows through one statement
+(`ProductTag::query()->where('product_id', $id)->delete()`). A write is the only query a manager builds; every read is a
 repository method.
 
-A query built on a relation (`$top->tags()->get()`, `$brand->offers()->exists()`) is a read like any other and goes to
-the repository; reading the loaded relation (`$top->tags`) is not a query. A policy follows the same rule: it injects
+A query built on a relation (`$product->tags()->get()`, `$brand->products()->exists()`) is a read like any other and goes to
+the repository; reading the loaded relation (`$product->tags`) is not a query. A policy follows the same rule: it injects
 its own module's repository, or another module's service, through its constructor.
 
 | ❌ Wrong: | ✅ Right: |
@@ -676,8 +679,8 @@ Always open the transaction in the manager with the closure form `DB::transactio
 DB::beginTransaction();
 
 try {
-    $top = Top::create($attributes);
-    $top->offers()->createMany($offers);
+    $product = Product::create($attributes);
+    $product->variants()->createMany($variants);
     DB::commit();
 } catch (Throwable $exception) {
     DB::rollBack();
@@ -690,11 +693,11 @@ try {
 <td>
 
 ```php
-$top = DB::transaction(function () use ($attributes, $offers): Top {
-    $top = Top::create($attributes);
-    $top->offers()->createMany($offers);
+$product = DB::transaction(function () use ($attributes, $variants): Product {
+    $product = Product::create($attributes);
+    $product->variants()->createMany($variants);
 
-    return $top;
+    return $product;
 });
 ```
 
@@ -713,10 +716,10 @@ Always dispatch an event, job, mail, or notification raised inside a transaction
 job.
 
 ```php
-final class TopPublishedEvent implements ShouldDispatchAfterCommit
+final class ProductPublishedEvent implements ShouldDispatchAfterCommit
 {
     public function __construct(
-        public readonly int $topId,
+        public readonly int $productId,
     ) {
     }
 }
@@ -776,7 +779,7 @@ provider with `Event::listen()`, not through global discovery.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
-| `$this->widgetCacheManager->clear($top->id)` | `TopPublishedEvent::dispatch($top->id)` |
+| `$this->storefrontCacheManager->clear($product->id)` | `ProductPublishedEvent::dispatch($product->id)` |
 
 > **Why?** The publisher does not have to know who reacts, so a new reaction is a new listener and not an edit to the
 > code that publishes.
@@ -791,8 +794,8 @@ kebab-case.
 | ❌ Wrong: | ✅ Right: |
 |---|---|
 | `SiteMetricsJob` | `SyncSiteMetricsJob` |
-| `TopPublishedListener` | `ClearWidgetCacheListener` |
-| `$signature = 'importTops'` | `$signature = 'tops:import-from-sheet'` |
+| `ProductPublishedListener` | `ClearStorefrontCacheListener` |
+| `$signature = 'importProducts'` | `$signature = 'products:import-from-sheet'` |
 
 > **Why?** The name says what will run without opening the class, and the signature prefix groups a module's commands in
 > `artisan list`.
@@ -804,7 +807,7 @@ Always define schedule entries in `routes/console.php`, each with `withoutOverla
 deploy, `onOneServer()`. Never schedule from a service provider.
 
 ```php
-Schedule::command('domains:resync-from-pbn')
+Schedule::command('stores:resync-stock')
     ->hourly()
     ->withoutOverlapping()
     ->onOneServer();
@@ -842,8 +845,9 @@ A resource takes what it needs through its constructor; the controller decides a
 ### Read config, never env
 <!-- rule: LV28 -->
 
-Never call `env()` outside a config file. Read values with typed getters (`config()->string()`, `integer()`,
-`boolean()`, `array()`) or inject them with `#[Config]`. Keep a module's settings in its own config file, merged by
+Never call `env()` outside a config file. Inject values with `#[Config]`
+([LV29](#inject-values-with-contextual-attributes)); the typed getters (`config()->string()`, `integer()`,
+`boolean()`, `array()`) are only for the places that rule lists as having nothing to inject into. Keep a module's settings in its own config file, merged by
 the module provider with `mergeConfigFrom()`.
 
 `env()` is allowed in a module's `config/` folder, because `mergeConfigFrom()` puts its values into the cached
@@ -853,8 +857,8 @@ module reads it.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
-| `env('WIDGET_TOKEN')` | `config()->string('widget.token')` |
-| `config('widget.timeout')` | `config()->integer('widget.timeout')` |
+| `env('STOREFRONT_TOKEN')` | `config()->string('storefront.token')` |
+| `config('storefront.timeout')` | `config()->integer('storefront.timeout')` |
 
 > **Why?** Once the configuration is cached, `env()` returns `null` everywhere except in config files, so the code works
 > locally and breaks after deploy.
@@ -863,7 +867,11 @@ module reads it.
 <!-- rule: LV29 -->
 
 Use `#[CurrentUser]`, `#[Config]`, `#[Storage]`, `#[Cache]`, `#[Log]`, and `#[RouteParameter]` on constructor or
-method parameters instead of calling `auth()->user()`, `config()`, or `Storage::disk()` inside the class.
+method parameters instead of calling `auth()->user()`, `config()`, or `Storage::disk()` inside the class, so the
+constructor shows every value the class depends on.
+
+**Exception:** `config()` with a typed getter stays where nothing can be injected: a static method, an enum, a data
+class, a config or route file, and the constructor of a queued job (it is serialized; inject in `handle()` instead).
 
 <table>
     <thead>
@@ -880,7 +888,7 @@ method parameters instead of calling `auth()->user()`, `config()`, or `Storage::
 public function __construct()
 {
     $this->disk = Storage::disk('s3');
-    $this->token = config('widget.token');
+    $this->token = config('storefront.token');
 }
 ```
 
@@ -890,7 +898,7 @@ public function __construct()
 ```php
 public function __construct(
     #[Storage('s3')] private Filesystem $disk,
-    #[Config('widget.token')] private string $token,
+    #[Config('storefront.token')] private string $token,
 ) {
 }
 ```
@@ -931,7 +939,7 @@ return Http::baseUrl($this->baseUrl)
     ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
     ->timeout(self::TIMEOUT_SECONDS)
     ->retry(times: 3, sleepMilliseconds: 200)
-    ->post('/api/clear-cache', ['top_id' => $topId])
+    ->post('/api/clear-cache', ['product_id' => $productId])
     ->throw();
 ```
 
@@ -960,7 +968,7 @@ Use `defer()` for work that must not delay the response and needs no retry, `Con
 calls, and `Http::pool()` for parallel requests. Work that must not be lost is a queued job, not `defer()`.
 
 ```php
-defer(fn () => $this->metrics->recordView($topId));
+defer(fn () => $this->metrics->recordView($productId));
 
 [$clicks, $impressions] = Concurrency::run([
     fn (): int => $this->repository->sumClicks($siteId),
@@ -1110,7 +1118,9 @@ folder by copying the nearest sibling.
 <!-- rule: LV39 -->
 
 Always regenerate model PHPDoc with the project's IDE-helper script after changing a model's columns or relations.
-Never hand-write `@property` blocks.
+Never hand-write `@property` blocks. Declare what the generator cannot read from the schema (a `withCount()` alias, an
+array shape, a relation that is never null) in the generator's config and let a hook of the generator write it; never
+fix a generated docblock by hand.
 
 > **Why?** Generated PHPDoc matches the schema; hand-written PHPDoc matches what someone remembered about it.
 
@@ -1128,9 +1138,9 @@ endpoint or use case, mirrored under `tests/Feature/<Module>/`.
 ```php
 public function testStoreWithDuplicateNameReturnsConflict(): void
 {
-    Tag::factory()->create(['name' => 'casino']);
+    Tag::factory()->create(['name' => 'news']);
 
-    $response = $this->actingAs($this->editor)->postJson('/api/v1/tags', ['name' => 'casino']);
+    $response = $this->actingAs($this->editor)->postJson('/api/v1/tags', ['name' => 'news']);
 
     $response->assertStatus(Response::HTTP_CONFLICT);
     $this->assertDatabaseCount('tags', 1);
@@ -1148,7 +1158,7 @@ insert rows by hand and never repeat attribute arrays across tests.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
-| `Top::factory()->create(['status' => 1, 'published_at' => now()])` | `Top::factory()->published()->for($brand)->create()` |
+| `Product::factory()->create(['status' => 1, 'published_at' => now()])` | `Product::factory()->published()->for($brand)->create()` |
 
 > **Why?** A named state says why the row looks that way, and a new required column is added in one place instead of in
 > every test.
@@ -1183,10 +1193,10 @@ $repository->shouldReceive('findAll')
 ```php
 Http::preventStrayRequests();
 Http::fake([
-    'widget.test/*' => Http::response(status: 204),
+    'storefront.test/*' => Http::response(status: 204),
 ]);
 
-Tag::factory()->create(['name' => 'casino']);
+Tag::factory()->create(['name' => 'news']);
 ```
 
 </td>
@@ -1248,8 +1258,8 @@ app/
   Modules/
     Shared/
     Brand/
-    Top/
-    Widget/
+    Product/
+    Storefront/
   Providers/
 ```
 
@@ -1358,18 +1368,18 @@ interactor, and CQRS a command handler. It holds two kinds of class, named as th
 
 - `<Entity>Manager` is the CRUD of one entity, one public method each: `list()`, `show()`, `create()`, `update()`,
   `delete()`.
-- `<Entity><Job>er` is every other use case, one job per class, usually a single `handle()`: `TopDuplicator`,
-  `DomainPageSynchronizer`, `BrandOptionProvider`.
+- `<Entity><Job>er` is every other use case, one job per class, usually a single `handle()`: `ProductDuplicator`,
+  `StockLevelSynchronizer`, `BrandOptionProvider`.
 
-Move a CRUD action out of the manager into its own class (`DomainPageCreator`) only when it needs a dependency the
+Move a CRUD action out of the manager into its own class (`StockLevelCreator`) only when it needs a dependency the
 other methods never touch. Never repeat the module name in front of the entity and never use a bare `Manager`,
 `Handler`, or `Processor`.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
 | `TagCreateManager::handle()` and `TagUpdateManager::handle()` | `TagManager::create()` and `TagManager::update()` |
-| `TopDuplicationManager` | `TopDuplicator` |
-| `TopManager::syncFromSheet()` | `TopSheetImporter::handle()` |
+| `ProductDuplicationManager` | `ProductDuplicator` |
+| `ProductManager::syncFromSheet()` | `ProductSheetImporter::handle()` |
 | `Gsc\Managers\GscSiteSyncManager` | `Gsc\Managers\SiteSynchronizer` |
 
 > **Why?** A class per CRUD action leaves most classes as a one-line call to the repository and repeats the code that
@@ -1474,14 +1484,14 @@ Brand`); the caller only reads that model and hands it back to the service. Neve
 <!-- rule: MA10 -->
 
 A module may type-hint, relate to, and eager-load a model of a module below it in the dependency graph, embed that
-module's resources, and reuse its validation rules. Reading through a relation (`$top->brand`, `with('brand')`) is fine. Never write
+module's resources, and reuse its validation rules. Reading through a relation (`$product->brand`, `with('brand')`) is fine. Never write
 that model, never query it directly, and never add a scope or accessor to it; anything beyond reading a relation goes through the owner's service. Modules that are not
 related in the data model exchange IDs and data classes.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
 | `Brand::query()->where('active', true)->get()` | `$this->catalogService->findActiveBrands()` |
-| `$top->brand->update(['name' => $name])` | `$this->catalogService->renameBrand($top->brand_id, $name)` |
+| `$product->brand->update(['name' => $name])` | `$this->catalogService->renameBrand($product->brand_id, $name)` |
 
 > **Why?** Eloquent relations between a parent and a child entity are the application, not leakage; fencing them to
 > "downward and read-only" keeps the benefit of the ORM without letting one module change another's data. This
@@ -1516,10 +1526,10 @@ publish an event that asks for work and never replace a call whose result the ca
 <td>
 
 ```php
-final class SyncWidgetRequestedEvent
+final class SyncStorefrontRequestedEvent
 {
     public function __construct(
-        public readonly Top $top,
+        public readonly Product $product,
     ) {
     }
 }
@@ -1529,10 +1539,10 @@ final class SyncWidgetRequestedEvent
 <td>
 
 ```php
-final class TopPublishedEvent implements ShouldDispatchAfterCommit
+final class ProductPublishedEvent implements ShouldDispatchAfterCommit
 {
     public function __construct(
-        public readonly int $topId,
+        public readonly int $productId,
         public readonly int $geoId,
     ) {
     }
@@ -1584,13 +1594,15 @@ logger, config, or container from it.
 ### Wire a module in its provider
 <!-- rule: MA14 -->
 
-Every module has `<Module>ServiceProvider` extending `Shared\Providers\AbstractServiceProvider`, listed in
-`bootstrap/providers.php` in dependency order. It binds the module service and client interfaces, loads the module's
-routes, registers commands with `$this->commands()`, listeners with `Event::listen()`, and merges module config.
-Never wire a module in `AppServiceProvider`.
+Every module has its own `<Module>ServiceProvider`, listed in `bootstrap/providers.php` in dependency order. It binds
+the module service and client interfaces, loads the module's routes, registers commands with `$this->commands()`,
+listeners with `Event::listen()`, and merges module config. Never wire a module in `AppServiceProvider`.
+
+When every provider would repeat the same wiring (a route group with the shared middleware), move it to one method of
+a shared base provider. A provider that needs none of it extends `ServiceProvider` directly.
 
 ```php
-final class TagServiceProvider extends AbstractServiceProvider
+final class TagServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
@@ -1600,7 +1612,7 @@ final class TagServiceProvider extends AbstractServiceProvider
 
     public function boot(): void
     {
-        $this->loadApiRoutes(__DIR__ . '/Routes/api.php', ['auth:sso']);
+        Route::middleware(['api', 'auth:sanctum'])->prefix('api')->group(__DIR__ . '/Routes/api.php');
         $this->commands([SyncTagsCommand::class]);
         Event::listen(SiteRemovedEvent::class, DetachSiteTagsListener::class);
     }
