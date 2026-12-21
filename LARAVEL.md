@@ -524,8 +524,9 @@ Never call `forceFill()` with request data and never call `Model::unguard()`.
 <!-- rule: LV16 -->
 
 Always eager-load what the response needs in the repository with `with()`, `withCount()`, `withExists()`, or
-`loadMissing()`, and constrain eager loads with closures. Code must stay correct under `Model::shouldBeStrict()`:
-no lazy loading and no access to unselected attributes.
+`loadMissing()`, and constrain eager loads with closures. Code must stay correct under strict mode: no lazy loading
+and no access to unselected attributes. Switch it on outside production in `AppServiceProvider::boot()` with
+`Model::shouldBeStrict(!$this->app->isProduction())`.
 
 <table>
     <thead>
@@ -722,10 +723,11 @@ $product = DB::transaction(function () use ($attributes, $variants): Product {
 ### Dispatch side effects after commit
 <!-- rule: LV22 -->
 
-Always dispatch an event, job, mail, or notification raised inside a transaction after the commit: implement
-`ShouldDispatchAfterCommit` on the event, `ShouldQueueAfterCommit` on the listener, `ShouldHandleEventsAfterCommit`
-on an observer, or call `->afterCommit()` on the job. `'after_commit' => true` on the queue connection in
-`config/queue.php` does the same for every queued job, listener, mail, and notification at once.
+Always dispatch an event, job, mail, or notification raised inside a transaction after the commit. Set
+`'after_commit' => true` on every queue connection in `config/queue.php`: it covers queued jobs, queued listeners,
+mail, and notifications, so they need no `ShouldQueueAfterCommit` or `->afterCommit()`. Mark what does not go through
+the queue: implement `ShouldDispatchAfterCommit` on an event with sync listeners and `ShouldHandleEventsAfterCommit`
+on an observer.
 
 ```php
 final class ProductPublishedEvent implements ShouldDispatchAfterCommit
@@ -750,6 +752,10 @@ idempotent, takes models or IDs (never large arrays), declares `tries`, `backoff
 
 - A release by `WithoutOverlapping` or `RateLimited` counts as an attempt, so `tries` must allow for them.
 - A `ShouldBeUnique` job sets how long it stays unique, or a crashed worker leaves the lock forever.
+- A job that takes a model says what a deleted row means: `#[DeleteWhenMissingModels]` drops the job quietly; without
+  it the job fails with `ModelNotFoundException`.
+- When `tries` is raised only to absorb releases, `#[MaxExceptions]` caps real failures. `#[FailOnTimeout]` fails a
+  timed-out job at once instead of releasing it.
 - On Laravel 13 declare the values with `#[Tries]`, `#[Timeout]`, `#[Backoff]`, and `#[UniqueFor]`; on Laravel 12 they
   are the `$tries`, `$timeout`, and `$uniqueFor` properties and a `backoff()` method.
 
@@ -890,7 +896,8 @@ module reads it.
 Use `#[Config]`, `#[Storage]`, `#[Cache]`, and `#[Log]` on constructor parameters instead of calling `config()`,
 `Storage::disk('s3')`, `Cache::store('redis')`, or `Log::channel()` inside the class, so the constructor shows every
 value the class depends on. The default disk, store, or channel stays on the facade
-([LV27](#inject-through-the-constructor)).
+([LV27](#inject-through-the-constructor)). In a test, call `Storage::fake('s3')` before the class is resolved: the
+attribute takes the disk at construction.
 
 Use `#[CurrentUser]` and `#[RouteParameter]` only on a controller action or a form request method parameter, never on
 a constructor: a class built once would keep the first request's user
@@ -988,8 +995,8 @@ named constants.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
-| `private static ?array $geos = null;` | `once(fn (): Collection => $this->repository->findAll())` |
-| `Cache::remember('geos', 3600, ...)` | `Cache::remember(self::CACHE_KEY, self::CACHE_TTL_SECONDS, ...)` |
+| `private static ?Currency $default = null;` | `once(fn (): Currency => $this->repository->findDefault())` |
+| `Cache::remember('currencies', 3600, ...)` | `Cache::remember(self::CACHE_KEY, self::CACHE_TTL_SECONDS, ...)` |
 
 > **Why?** A static property survives between requests under Octane and between tests; the framework primitives are
 > scoped and can be flushed.
@@ -1001,7 +1008,8 @@ Use `defer()` for work that must not delay the response and needs no retry, and 
 Work that must not be lost is a queued job, not `defer()`.
 
 - `defer()` runs only after a successful response, command, or job; chain `->always()` when it must run after a 4xx
-  or 5xx too.
+  or 5xx too. Import it with `use function Illuminate\Support\defer;`: with the Swoole extension installed, the
+  global `defer()` is Swoole's.
 - Use `Concurrency::run()` only for slow independent work that is neither HTTP nor a query: its default driver
   serializes each closure and boots the application in a new process. A closure never captures `$this`.
 
