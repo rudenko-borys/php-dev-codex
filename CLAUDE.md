@@ -10,7 +10,7 @@ This repository is a coding style guide, not an application. Two deliverables mu
 `LARAVEL.md` is a third document: Laravel framework rules (`LV*`) and module architecture rules (`MA*`) in the same
 `RULE_FORMAT.md` format, with its own table of contents. Its agent version is `agent/rules/laravel.md` (`LV*`) and
 `agent/rules/modules.md` (`MA*`), and `bin/check-sync.php` checks it the same way as `README.md`. Its examples target
-PHP 8.5 and Laravel 12/13.
+PHP 8.5 and Laravel 13.
 
 ## Working on rules
 
@@ -28,4 +28,6 @@ PHP 8.5 and Laravel 12/13.
 php bin/check-sync.php
 ```
 
-Must print `OK`. It checks IDs, duplicates, the tables of contents, and README/LARAVEL ↔ agent parity.
+Must print `OK`. It checks IDs, duplicates, the tables of contents, and README/LARAVEL ↔ agent parity, including the
+code each side names: an identifier in an agent line must appear in its rule, and a call, attribute or member named
+in a rule's text must appear in its agent line.

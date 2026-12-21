@@ -11,7 +11,7 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 - **TC4 Compare booleans directly**: `return $valid;` not `return $valid === true;`. Exception: non-bool values (`strpos(...) === false`).
 - **TC5 Check things explicitly**: never `empty()`. Use `$value === null`, `$array !== []`, `$string !== ''`, `$object !== null`, `count($countable) > 0`.
 - **TC6 Avoid mixed and untyped arrays**: no `mixed`; a method that always throws returns `never`; bare `array` needs an element-type PHPDoc (CO2). `mixed` stays in three places: a signature the framework dictates (`ValidationRule::validate(string $attribute, mixed $value, Closure $fail)`), a generic callback documented with `@template`, and raw external input before it is validated or narrowed.
-- **TC7 Pass static analysis**: code passes PHPStan 2 at the project level (`max` = level 10 for new projects) with zero errors. Resolve in order: fix the code → narrow untyped vendor values with `if (!$value instanceof T) { throw ...; }` (`/** @var */` only when a check is impossible) → stub file for wrong vendor PHPDoc → `@phpstan-ignore` only for a confirmed PHPStan/vendor bug with identifier + issue link on the same line.
+- **TC7 Pass static analysis**: code passes PHPStan 2 at the project level (`max` = level 10 for new projects) with zero errors. Resolve in order: fix the code → narrow untyped vendor values with `if (!$value instanceof T) { throw new UnexpectedValueException(...); }` (`/** @var */` only when a check is impossible) → stub file for wrong vendor PHPDoc → `@phpstan-ignore` only for a confirmed PHPStan/vendor bug with identifier + issue link on the same line.
 
 ## Control flow
 
@@ -35,7 +35,7 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 
 ## Strings and formatting
 
-- **SF1 Use quotes properly**: single quotes by default; double only for `'` inside or escapes like `\n`; never interpolate variables, use `sprintf`. Exception: PSR-3 log messages use `{placeholder}` + context array.
+- **SF1 Use quotes properly**: single quotes by default; double only for `'` inside or escapes like `\n`; never interpolate variables, use `sprintf`. Exception: PSR-3 log messages use `{placeholder}` + context array: `$this->logger->error('User {id} not found', ['id' => $id])`.
 - **SF2 Prefer sprintf for string concatenation**: `sprintf('/v1/%s?%s', $id, $query)` instead of `.` chains.
 - **SF3 Add trailing comma**: in every multiline array, argument list, and parameter list.
 
@@ -49,20 +49,20 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 - **CM6 Use constructor property promotion**: dependencies and fields as promoted constructor properties; no separate declaration + assignment.
 - **CM7 Order class members**: constants → properties → constructor → public → protected → private; callee directly below its first caller.
 - **CM8 Separate commands from queries**: a method either mutates and returns `void`, or returns a value with no side effects. Exception: `create()` returns the created entity (in `Manager::create()` and in the composite service method that delegates to it); never return a nullable id or bool as a success signal.
-- **CM9 Inject the clock**: never `new DateTimeImmutable()`, `time()`, `date()` in services; inject `Psr\Clock\ClockInterface` and use `$this->clock->now()`. Exception: timestamps set inside Doctrine lifecycle callbacks in the entity, display-only console output. A `createdAt` set on a model in a service uses the clock.
+- **CM9 Inject the clock**: never `new DateTimeImmutable()`, `time()`, `date()` in services; inject `Psr\Clock\ClockInterface` and use `$this->clock->now()`. Exception: timestamps set inside Doctrine lifecycle callbacks in the entity (`#[ORM\PrePersist]`), display-only console output. A `createdAt` set on a model in a service uses the clock.
 - **CM10 Use attributes instead of annotations**: `#[Route]`, `#[ORM\Column]`, `#[Assert\NotBlank]`; never `@Route` / `@ORM` docblocks.
-- **CM12 Chain on new without extra parentheses**: `new ArrayObject($items)->count()`, never `(new ArrayObject($items))->count()`; always keep the constructor `()`.
+- **CM12 Chain on new without extra parentheses**: call straight on the new object, `new Foo()->bar()`: `new ArrayObject($items)->count()`, never `(new ArrayObject($items))->count()`; always keep the constructor `()`.
 
 ## Enums
 
 - **EN1 Use backed enums for persisted values**: anything stored, sent, or configured is a backed enum. `string` backing when people/external systems read the value; `int` when numeric by nature or the column is in a hot path. Never constants for closed sets.
-- **EN2 Convert enums at the boundaries**: let the framework map input to the enum (enum-typed Model property + `#[MapRequestPayload]`, `EnumType` form, `EnumRequirement` route); `tryFrom()` only where no mapping exists (console args, vendor payloads), `null` = validation error. Inside the app pass the enum, never `->value`. `match` on an enum is exhaustive, no `default`.
+- **EN2 Convert enums at the boundaries**: let the framework map input to the enum (enum-typed Model property + `#[MapRequestPayload]` / `#[MapQueryString]`, `EnumType` form, `EnumRequirement` route); `tryFrom()` only where no mapping exists (console args, vendor payloads), `null` = validation error. Inside the app pass the enum, never `->value`. `match` on an enum is exhaustive, no `default`.
 
 ## Exceptions
 
 - **EX1 Throw specific exceptions**: never `throw new Exception`; domain exceptions extend the fitting SPL exception (may be empty), standard errors use SPL directly (`InvalidArgumentException`).
 - **EX2 Catch specific exceptions**: never catch `Exception` / `Throwable`. Exception: wrapping vendor code that throws the base class. Also allowed at an entry point nothing above will handle (queued job, queued listener, auth callback): `catch (Throwable)` that logs the context and rethrows or fails the job; it never returns a value in place of the error.
-- **EX3 Extract try catch blocks**: `try` body and `catch` body are each a single statement: one method call (an assignment of one call counts), one `return` of a fallback, or one `throw` of a wrapping exception.
+- **EX3 Extract try catch blocks**: `try` body and `catch` body are each a single statement: one method call (an assignment of one call counts: `$order = $this->manager->create($model);`), one `return` of a fallback, or one `throw` of a wrapping exception.
 - **EX4 Create a base exception per domain**: `abstract class ImportException extends RuntimeException`; every exception of that domain extends it, and nothing else. Behaviour shared across domains (how the exception is rendered as an HTTP error, whether it is reported) comes from a trait or an interface, never from a second base class.
 - **EX5 Never swallow exceptions**: every `catch` rethrows (wrapped, with `previous`), logs at `error` with the exception in context, or returns a fallback that is part of the method's contract (`?T` on a `find*`, an empty collection). No empty catch; no `return null` from a method whose name promises a result.
 - **EX6 Write exception messages consistently**: full sentence, capitalised, ends with a period, value in quotes: `sprintf('Product "%d" was not found.', $id)`. Structured data goes through constructor args/getters too.

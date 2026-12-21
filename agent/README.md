@@ -86,4 +86,6 @@ run:
 php bin/check-sync.php
 ```
 
-It fails when an ID exists on one side only, appears twice, or a table of contents is stale.
+It fails when an ID exists on one side only, appears twice, or a table of contents is stale. It also fails when the two
+sides name different code: an identifier in backticks in an agent line that its rule never mentions, or a call,
+attribute or member named in a rule's text that its agent line lacks.

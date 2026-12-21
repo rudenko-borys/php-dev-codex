@@ -2111,7 +2111,7 @@ Add the suffix `Trait` to traits, even if the trait name would be an adjective.
 ### Enum naming
 <!-- rule: TN5 -->
 
-Add the suffix `Enum` to enums.
+Add the suffix `Enum` to enums: `ImportTypeEnum`.
 
 > **Why?** To make it clear from the name that it is an enum.
 
@@ -3268,7 +3268,7 @@ Your commit subject should be able to end the phrase "If applied, this commit wi
 ### Pull request naming
 <!-- rule: GT3 -->
 
-1. Use issue ID and name
+1. Use issue ID and name: `<KEY> <Short imperative summary>`
 2. Replace long and obscure names with short and descriptive summary
 3. Must be capitalized and written in imperative present tense
 4. Open the PR as a **draft** while it is not ready for review; never use a `WIP:` title prefix

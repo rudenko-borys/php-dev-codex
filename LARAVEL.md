@@ -1,7 +1,7 @@
 # Laravel codex
 
 [![PHP](https://img.shields.io/badge/v8.5-blue?logo=php&labelColor=grey&logoColor=white)](https://www.php.net)
-[![Laravel](https://img.shields.io/badge/v12_|_v13-blue?logo=laravel&labelColor=grey)](https://laravel.com/docs)
+[![Laravel](https://img.shields.io/badge/v13-blue?logo=laravel&labelColor=grey)](https://laravel.com/docs)
 
 ---
 
@@ -15,7 +15,7 @@ Rules follow [RULE_FORMAT](RULE_FORMAT.md). IDs use the prefixes `LV` (framework
 The agent version is `agent/rules/laravel.md` (framework rules) and `agent/rules/modules.md` (module architecture);
 `bin/check-sync.php` checks both.
 
-Target stack for all examples: PHP 8.5, Laravel 12 and 13, PHPUnit. A feature that needs Laravel 13 says so.
+Target stack for all examples: PHP 8.5, Laravel 13, PHPUnit 13.
 
 **Where the Laravel form replaces a codex rule**
 
@@ -104,6 +104,7 @@ Target stack for all examples: PHP 8.5, Laravel 12 and 13, PHPUnit. A feature th
     * [Keep schema and tests global](#keep-schema-and-tests-global)
     * [Move without changing behaviour](#move-without-changing-behaviour)
     * [Split by responsibility, not by size](#split-by-responsibility-not-by-size)
+- [Tooling](#tooling)
 - [Sources](#sources)
 
 ---
@@ -212,8 +213,8 @@ check into a class in `Rules/`.
 ### Map enums through the framework
 <!-- rule: LV5 -->
 
-Always let Laravel convert enums: validate with `Rule::enum()`, read with `$request->enum()`, cast on the model, and
-type-hint the enum in a route for binding. Pass enum cases straight into `where`, `whereIn`, `update`, and `insert`.
+Always let Laravel convert enums: validate with `Rule::enum()`, read with `$request->enum()`, cast on the model
+(`AsEnumCollection::of()` for a list of cases), and type-hint the enum in a route for binding. Pass enum cases straight into `where`, `whereIn`, `update`, and `insert`.
 Never map to `->value` by hand and never keep a `values()` helper for queries.
 
 | ❌ Wrong: | ✅ Right: |
@@ -444,8 +445,8 @@ public function brand(): BelongsTo
 <!-- rule: LV13 -->
 
 Use `#[UseFactory]`, `#[UsePolicy]`, `#[ObservedBy]`, `#[ScopedBy]`, and `#[CollectedBy]` on the model. Never
-register the same thing in a service provider or override a method for it. On Laravel 13 `#[Table]`, `#[Fillable]`,
-`#[Hidden]`, and `#[Touches]` replace the matching properties; use one form across the project's models, never both.
+register the same thing in a service provider or override a method for it. `#[Table]`, `#[Fillable]`, `#[Hidden]`,
+and `#[Touches]` replace the matching properties; use one form across the project's models, never both.
 Don't use `#[UseEloquentBuilder]`: a custom builder is a home for query methods, and those belong to the repository
 ([LV12](#keep-models-to-mapping), [LV20](#query-through-the-model)).
 
@@ -569,7 +570,8 @@ $products = Product::query()
 
 Prefer a query that returns the answer over loading rows and computing in PHP: `exists()` instead of `count() > 0`,
 `value()` and `pluck()` instead of hydrate-then-map, `withCount()` and `withSum()` instead of counting loops,
-`whereRelation()`, `whereBelongsTo()`, `whereAny()`, and `whereLike()` instead of hand-written joins, and
+`whereRelation()`, `whereBelongsTo()`, `whereAny()`, and `whereLike()` instead of hand-written joins and `orWhere`
+chains, and
 `increment()`, `upsert()`, `updateOrCreate()`, `firstOrCreate()`, `insertOrIgnore()` instead of read-then-write.
 
 | ❌ Wrong: | ✅ Right: |
@@ -746,7 +748,7 @@ final class ProductPublishedEvent implements ShouldDispatchAfterCommit
 <!-- rule: LV23 -->
 
 Always run outbound HTTP, mail, exports, and fan-out in a `ShouldQueue` job, never inline in a request. A job is
-idempotent, takes models or IDs (never large arrays), declares `tries`, `backoff`, and `timeout`, implements
+idempotent, takes models or IDs (never large arrays), declares tries, backoff, and timeout, implements
 `failed()`, and uses `ShouldBeUnique` or `WithoutOverlapping` when a duplicate run is harmful. Use `Bus::chain()` and
 `Bus::batch()` for multi-step work.
 
@@ -756,8 +758,7 @@ idempotent, takes models or IDs (never large arrays), declares `tries`, `backoff
   it the job fails with `ModelNotFoundException`.
 - When `tries` is raised only to absorb releases, `#[MaxExceptions]` caps real failures. `#[FailOnTimeout]` fails a
   timed-out job at once instead of releasing it.
-- On Laravel 13 declare the values with `#[Tries]`, `#[Timeout]`, `#[Backoff]`, and `#[UniqueFor]`; on Laravel 12 they
-  are the `$tries`, `$timeout`, and `$uniqueFor` properties and a `backoff()` method.
+- Declare the values with `#[Tries]`, `#[Timeout]`, `#[Backoff]`, and `#[UniqueFor]`, not with properties.
 
 ```php
 #[Tries(3)]
@@ -775,7 +776,7 @@ final class SyncSiteMetricsJob implements ShouldQueue, ShouldBeUnique
 
     public function uniqueId(): string
     {
-        return (string) $this->siteId;
+        return (string)$this->siteId;
     }
 
     public function handle(SiteSynchronizer $synchronizer): void
@@ -874,8 +875,9 @@ A resource takes what it needs through its constructor; the controller decides a
 
 Never call `env()` outside a config file. Inject values with `#[Config]`
 ([LV29](#inject-values-with-contextual-attributes)); the typed getters (`config()->string()`, `integer()`,
-`boolean()`, `array()`) are only for the places that rule lists as having nothing to inject into. Keep a module's settings in its own config file, merged by
-the module provider with `mergeConfigFrom()`.
+`boolean()`, `array()`) are only for the places that rule lists as having nothing to inject into. Keep a module's
+settings in its own config file, `app/Modules/<Module>/config/<key>.php`, merged by the module provider with
+`mergeConfigFrom(__DIR__ . '/config/storefront.php', 'storefront')`.
 
 `env()` is allowed in a module's `config/` folder, because `mergeConfigFrom()` puts its values into the cached
 config. Add `app/Modules/*/config` to Larastan's `configDirectories` instead of ignoring
@@ -1303,8 +1305,8 @@ never renumbered.
 
 Always place application code in `app/Modules/<Module>/`: one PascalCase singular folder per business capability
 (`Billing`, `Catalog`). Never create a module per table or per model, and never a module named after a layer
-(`Models`, `Repositories`, `Helpers`). Don't keep type-grouped folders at the `app/` root; `app/Providers/` holds
-framework-level providers only.
+(`Models`, `Repositories`, `Helpers`). Don't keep type-grouped folders at the `app/` root (`app/Models`, `app/Http`,
+`app/Jobs`, `app/Data`, `app/Support`); `app/Providers/` holds framework-level providers only.
 
 ```text
 app/
@@ -1419,10 +1421,10 @@ uses typed parameters or a class in `Data/`.
 `Managers/` is the use-case layer: what the Laravel community calls an Action, Clean Architecture a use case
 interactor, and CQRS a command handler. It holds two kinds of class, named as the codex names specific services (`TN1`):
 
-- `<Entity>Manager` is the CRUD of one entity, one public method each: `list()`, `show()`, `create()`, `update()`,
-  `delete()`.
+- `<Entity>Manager` is the CRUD of one entity, one public method each: `list()`, `options()`, `show()`, `create()`,
+  `update()`, `delete()`.
 - `<Entity><Job>er` is every other use case, one job per class, usually a single `handle()`: `ProductDuplicator`,
-  `StockLevelSynchronizer`, `BrandOptionProvider`.
+  `StockLevelSynchronizer`, `BrandOptionProvider`, `FileUploader`.
 
 Move a CRUD action out of the manager into its own class (`StockLevelCreator`) only when it needs a dependency the
 other methods never touch. Never repeat the module name in front of the entity and never use a bare `Manager`,
@@ -1520,8 +1522,8 @@ final readonly class CatalogService implements CatalogServiceInterface
 <!-- rule: MA9 -->
 
 From another module import only `Contracts/`, `Data/`, `Enums/`, `Events/`, and `Exceptions/`. Service methods take
-and return data classes, enums, scalars, and IDs, and may take and return a model of their own module (`create():
-Brand`); the caller only reads that model and hands it back to the service. Never import another module's
+and return data classes, enums, scalars, and IDs, and may take and return a model of their own module (`create(): Brand`,
+`delete(Brand $brand)`); the caller only reads that model and hands it back to the service. Never import another module's
 `Controllers/`, `Requests/`, `Routes/`, `Middleware/`, `Managers/`, `Services/`, `Repositories/`, `Clients/`,
 `Jobs/`, `Listeners/`, `Policies/`, or `Support/`.
 
@@ -1536,10 +1538,12 @@ Brand`); the caller only reads that model and hands it back to the service. Neve
 ### Read models of lower modules only
 <!-- rule: MA10 -->
 
-A module may type-hint, relate to, and eager-load a model of a module below it in the dependency graph, embed that
-module's resources, and reuse its validation rules. Reading through a relation (`$product->brand`, `with('brand')`) is fine. Never write
-that model, never query it directly, and never add a scope or accessor to it; anything beyond reading a relation goes through the owner's service. Modules that are not
-related in the data model exchange IDs and data classes.
+A module may type-hint, relate to, and eager-load a `Models/` class of a module below it in the dependency graph,
+embed that module's `Resources/` (`BrandResource::make()`), and reuse its `Rules/`. Reading through a relation
+(`$product->brand`, `with('brand')`) is fine. Never write that model (`save`, `update`, `delete`, `create`), never
+query it directly (`Brand::query()`, `Brand::where()`, `DB::table('brands')`), and never add a scope or accessor to
+it; anything beyond reading a relation goes through the owner's service. Modules that are not related in the data
+model exchange IDs and data classes.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
@@ -1554,7 +1558,7 @@ related in the data model exchange IDs and data classes.
 <!-- rule: MA11 -->
 
 Modules form a graph without cycles: `Shared ← base modules ← integrations ← read models`. Before importing another
-module, check that it does not already depend on yours. Call the lower module's service when you need an answer now;
+module (`use App\Modules\<Other>\...`), check that it does not already depend on yours. Call the lower module's service when you need an answer now;
 when the lower module needs the upper one to react, it publishes an event.
 
 > **Why?** A cycle makes two modules one module with two folders: neither can be understood, tested, or changed without
@@ -1565,7 +1569,7 @@ when the lower module needs the upper one to react, it publishes an event.
 
 A cross-module event is a past-tense class in the publisher's `Events/` that carries IDs, enums, and values, never an
 Eloquent model, and is dispatched after commit. Listeners live in the reacting module and are idempotent. Never
-publish an event that asks for work and never replace a call whose result the caller needs.
+publish an event that asks for work (`StartSyncRequested`) and never replace a call whose result the caller needs.
 
 <table>
     <thead>
@@ -1617,7 +1621,7 @@ The module that writes a table owns its model, factory, repository, and transact
 table, and never update another module's rows inside your transaction.
 
 Another module that needs a row written calls the owner's service (`$this->brandService->create($name)`), never the
-owner's model or repository.
+owner's model or repository (`Brand::query()->create()`, `BrandRepositoryInterface`).
 
 > **Why?** One owner per table means one place where its invariants are enforced; two writers means two sets of rules
 > that drift apart.
@@ -1701,6 +1705,41 @@ A repository serves one aggregate. A model keeps casts and relations, and its qu
 A `Support/` class does one job. Split a manager when a method needs a dependency the other methods never touch.
 
 > **Why?** A line count says nothing about cohesion: a long repository of one aggregate is fine, and a short class with two jobs is not.
+
+---
+
+## Tooling
+
+A rule that a tool can check is checked by the tool in the project's quality gate; review covers what is left. These
+are the tools and the settings that match this codex.
+
+| Tool | Setting | Checks |
+|---|---|---|
+| [Pint](https://laravel.com/docs/pint) | preset `laravel` with the overrides below | formatting of the [PHP developer codex](README.md) |
+| [Larastan](https://github.com/larastan/larastan) | `noEnvCallsOutsideOfConfig` (on by default) with `app/Modules/*/config` in `configDirectories` | [Read config, never env](#read-config-never-env) |
+| Larastan | `noImplicitQueryBuilderCall: true` | `Model::query()` in [Query through the model](#query-through-the-model) |
+| Larastan | `checkOctaneCompatibility: true`, for an application that runs on Octane | request state kept in a singleton |
+| [phpstan-strict-rules](https://github.com/phpstan/phpstan-strict-rules), [dead-code-detector](https://github.com/shipmonk-rnd/dead-code-detector) | included in `phpstan.neon` | [Pass static analysis](README.md#pass-static-analysis), [Remove dead code](README.md#remove-dead-code) |
+| [Deptrac](https://deptrac.github.io/deptrac/) | per module: one layer for the public folders (`Contracts`, `Data`, `Enums`, `Events`, `Exceptions`), one for the models, resources, and rules, one for the rest; the ruleset lists which modules each module may use | [Import only the public surface](#import-only-the-public-surface), [Read models of lower modules only](#read-models-of-lower-modules-only), [Keep dependencies one-way](#keep-dependencies-one-way) |
+| `Model::shouldBeStrict()` | switched on outside production, so the test suite runs under it | [Prevent N+1 queries](#prevent-n1-queries) |
+| [Infection](https://infection.github.io/) | optional; managers and policies only, because feature tests make a full run slow | [Test both sides of authorization](#test-both-sides-of-authorization): a surviving mutant in a policy is a missing `403` test |
+
+Pint's `laravel` preset differs from the codex in three places. Override them in `pint.json`:
+
+```json
+{
+    "preset": "laravel",
+    "rules": {
+        "not_operator_with_successor_space": false,
+        "cast_spaces": {"space": "none"},
+        "declare_strict_types": true
+    }
+}
+```
+
+Deptrac sees imports, not queries: it cannot tell a read of another module's model from a write, so
+[Let the writer own the table](#let-the-writer-own-the-table) stays a review rule. Generate `deptrac.yaml` from the
+module folders, so a new module is covered without a hand edit.
 
 ---
 
