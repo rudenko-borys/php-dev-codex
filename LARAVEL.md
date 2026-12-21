@@ -349,7 +349,8 @@ never call `findOrFail()` in a controller.
 | `public function show(int $id) { $tag = Tag::findOrFail($id); }` | `$this->repository->findOneOrFail($id)` in the manager |
 
 > **Why?** One explicit lookup path covers every case, including a lookup that depends on who is asking, and the
-> repository loads the relations the use case needs in the same query instead of a second one after binding.
+> repository loads the relations the use case needs in the same query instead of a second one after binding. The cost
+> is deliberate: no `scopeBindings()`, no route `->can()` on a model, no `#[Authorize]`, and no `missing()` handler.
 
 ### Define routes declaratively
 <!-- rule: LV10 -->
@@ -503,7 +504,9 @@ Always cast date columns to `immutable_datetime` or `immutable_date`, and call `
 | `'published_at' => 'datetime'` | `'published_at' => 'immutable_datetime'` |
 
 > **Why?** A mutable date changed by `->addDay()` in one place changes the model attribute everywhere; an immutable one
-> cannot.
+> cannot. With `Date::use(CarbonImmutable::class)` a plain `datetime` cast already returns an immutable date, so the
+> `immutable_` cast changes nothing at runtime: it states the intent on the model and keeps it if the global call is
+> removed.
 
 ### Guard mass assignment
 <!-- rule: LV15 -->
@@ -1283,6 +1286,9 @@ Always write tests as PHPUnit classes created with `php artisan make:test --phpu
 A module application groups code by business capability under `app/Modules/`. These rules define what a module
 contains, what it exposes, and what may depend on what. They follow the practices described in the
 [sources](#sources) and name the places where this codex deliberately differs.
+
+The rules are grouped by topic, not by number: MA18 and MA19 were added later and sit after MA13, because IDs are
+never renumbered.
 
 ### Group code by module
 <!-- rule: MA1 -->
