@@ -228,12 +228,16 @@ Never map to `->value` by hand and never keep a `values()` helper for queries.
 ### Authorize with policies
 <!-- rule: LV6 -->
 
-Always express permission checks as a `Policy` and call it through `Gate::authorize()`, the form request's
-`authorize()`, or `->can()` on the route. Never write an inline role or permission `if` in a controller or manager.
-Link a module model to its policy with `#[UsePolicy]`.
+Always express permission checks as a `Policy` and call it through the form request's `authorize()`,
+`->can('create', Post::class)` on the route for a check that needs no model, or `Gate::forUser($user)->authorize()`
+where the model is loaded. Never write an inline role or permission `if` in a controller or manager. Link a module
+model to its policy with `#[UsePolicy]`.
 
-`Gate::authorize()` in a manager is allowed when the model it checks is first loaded there and the controller has
-only the id: it calls the policy, so it is not an inline check.
+A check on a model runs in the manager, because the model is first loaded there and the controller has only the id
+([LV9](#look-models-up-through-the-repository)). The manager passes the user it received
+([LV30](#pass-the-current-user-down)) to `Gate::forUser()`; it calls the policy, so it is not an inline check. Never
+call `Gate::authorize()` in a manager: it reads the user from the session guard. Never write `->can('update', 'post')`
+on a route: without route model binding the gate gets the raw id, finds no policy, and denies everyone.
 
 Narrowing a list to what the user may see is not an authorization check and stays in the manager
 (`if (!$user->hasAllProjectAccess()) { $payload['user_id'] = $user->id; }` before the repository call): a policy
@@ -260,11 +264,12 @@ if (!$user->hasRole('editor') && $post->user_id !== $user->id) {
 <td>
 
 ```php
-Gate::authorize('update', $post);
+// in the manager, after the repository loaded $post
+Gate::forUser($user)->authorize('update', $post);
 
-// or on the route
-Route::put('/posts/{post}', UpdatePostController::class)
-    ->can('update', 'post');
+// on the route, for a check that needs no model
+Route::post('/posts', StorePostController::class)
+    ->can('create', Post::class);
 ```
 
 </td>
@@ -354,12 +359,11 @@ Use `Route::apiResource()` for CRUD, an invokable controller for a single action
 `bootstrap/app.php`.
 
 ```php
-Route::prefix('v1/tags')
+Route::prefix('v1')
     ->middleware('auth:sanctum')
-    ->name('tags.')
     ->group(function (): void {
-        Route::apiResource('/', TagController::class)->only(['index', 'store']);
-        Route::post('/{tag}/archive', ArchiveTagController::class)->name('archive');
+        Route::apiResource('tags', TagController::class)->only(['index', 'store']);
+        Route::post('tags/{id}/archive', ArchiveTagController::class)->name('tags.archive');
     });
 ```
 
@@ -386,8 +390,8 @@ an unbounded `get()` from an endpoint.
 <!-- rule: LV12 -->
 
 A model holds table mapping, a `casts()` method (never the `$casts` property), relations with return types, and
-accessors built with `Attribute::make()`. Never put business logic, HTTP concerns, query scopes, or queries on other
-models into a model; a reusable query condition is a private method of the repository.
+accessors built with `Attribute::make()`. Never put business logic, HTTP concerns, query scopes (`#[Scope]`,
+`scopeX()`), or queries on other models into a model; a reusable query condition is a private method of the repository.
 
 <table>
     <thead>
@@ -438,9 +442,11 @@ public function brand(): BelongsTo
 ### Use model attributes instead of boilerplate
 <!-- rule: LV13 -->
 
-Use `#[UseFactory]`, `#[UsePolicy]`, `#[ObservedBy]`, `#[ScopedBy]`, `#[CollectedBy]`, and `#[UseEloquentBuilder]` on
-the model. Never register the same thing in a service provider or override a method for it. On Laravel 13 also use
-`#[Table]`, `#[Fillable]`, `#[Hidden]`, and `#[Touches]`.
+Use `#[UseFactory]`, `#[UsePolicy]`, `#[ObservedBy]`, `#[ScopedBy]`, and `#[CollectedBy]` on the model. Never
+register the same thing in a service provider or override a method for it. On Laravel 13 `#[Table]`, `#[Fillable]`,
+`#[Hidden]`, and `#[Touches]` replace the matching properties; use one form across the project's models, never both.
+Don't use `#[UseEloquentBuilder]`: a custom builder is a home for query methods, and those belong to the repository
+([LV12](#keep-models-to-mapping), [LV20](#query-through-the-model)).
 
 <table>
     <thead>
@@ -574,8 +580,9 @@ Prefer a query that returns the answer over loading rows and computing in PHP: `
 ### Stream large result sets
 <!-- rule: LV18 -->
 
-Always use `chunkById()`, `lazyById()`, or `cursor()` for anything unbounded: commands, jobs, exports. Never call
-`all()` or `get()` and then loop.
+Always use `chunkById()` or `lazyById()` for anything unbounded: commands, jobs, exports. Never call `all()` or
+`get()` and then loop. Use `cursor()` only when no relation is needed: it cannot eager-load, and on MySQL PDO still
+buffers the whole raw result.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
@@ -632,8 +639,9 @@ $byWarehouse = $variants->groupBy('warehouse_id');
 Always start a query with `Model::query()`; inside a repository start from `$this->model->newQuery()`. Never use
 `DB::table()` for a table that has a model. Use raw SQL only through `selectRaw()` or `whereRaw()` with bindings.
 
-**Exception:** `DB::table()` stays for a bulk `update` that must not write `updated_at`, and for a reporting query
-with joins or a self-join alias that selects columns no model has.
+**Exception:** `DB::table()` stays for a reporting query with joins or a self-join alias that selects columns no
+model has. An update that must not write `updated_at` runs inside `Model::withoutTimestamps(fn () => ...)`, which keeps
+the model's table, connection, and casts.
 
 A repository only reads ([fetch-only repository](README.md#fetch-only-repository)). Its base class is the
 application's own, never a third-party repository package. A manager writes one row through the model
@@ -712,8 +720,9 @@ $product = DB::transaction(function () use ($attributes, $variants): Product {
 <!-- rule: LV22 -->
 
 Always dispatch an event, job, mail, or notification raised inside a transaction after the commit: implement
-`ShouldDispatchAfterCommit` on the event, `ShouldQueueAfterCommit` on the listener, or call `->afterCommit()` on the
-job.
+`ShouldDispatchAfterCommit` on the event, `ShouldQueueAfterCommit` on the listener, `ShouldHandleEventsAfterCommit`
+on an observer, or call `->afterCommit()` on the job. `'after_commit' => true` on the queue connection in
+`config/queue.php` does the same for every queued job, listener, mail, and notification at once.
 
 ```php
 final class ProductPublishedEvent implements ShouldDispatchAfterCommit
@@ -736,23 +745,23 @@ idempotent, takes models or IDs (never large arrays), declares `tries`, `backoff
 `failed()`, and uses `ShouldBeUnique` or `WithoutOverlapping` when a duplicate run is harmful. Use `Bus::chain()` and
 `Bus::batch()` for multi-step work.
 
+- A release by `WithoutOverlapping` or `RateLimited` counts as an attempt, so `tries` must allow for them.
+- A `ShouldBeUnique` job sets how long it stays unique, or a crashed worker leaves the lock forever.
+- On Laravel 13 declare the values with `#[Tries]`, `#[Timeout]`, `#[Backoff]`, and `#[UniqueFor]`; on Laravel 12 they
+  are the `$tries`, `$timeout`, and `$uniqueFor` properties and a `backoff()` method.
+
 ```php
+#[Tries(3)]
+#[Timeout(120)]
+#[Backoff(10, 60, 300)]
+#[UniqueFor(3600)]
 final class SyncSiteMetricsJob implements ShouldQueue, ShouldBeUnique
 {
     use Queueable;
 
-    public int $tries = 3;
-    public int $timeout = 120;
-
     public function __construct(
         public readonly int $siteId,
     ) {
-    }
-
-    /** @return list<int> */
-    public function backoff(): array
-    {
-        return [10, 60, 300];
     }
 
     public function uniqueId(): string
@@ -763,6 +772,11 @@ final class SyncSiteMetricsJob implements ShouldQueue, ShouldBeUnique
     public function handle(SiteSynchronizer $synchronizer): void
     {
         $synchronizer->handle($this->siteId);
+    }
+
+    public function failed(Throwable $exception): void
+    {
+        Log::error('Site {site} metrics sync failed.', ['site' => $this->siteId, 'exception' => $exception]);
     }
 }
 ```
@@ -806,6 +820,9 @@ kebab-case.
 Always define schedule entries in `routes/console.php`, each with `withoutOverlapping()` and, on a multi-server
 deploy, `onOneServer()`. Never schedule from a service provider.
 
+**Exception:** `Schedule::alwaysOnOneServer()` in `AppServiceProvider::boot()` replaces the per-entry `onOneServer()`.
+Both locks need a cache store with atomic locks (`redis`, `database`, `memcached`, `dynamodb`).
+
 ```php
 Schedule::command('stores:resync-stock')
     ->hourly()
@@ -825,7 +842,8 @@ Schedule::command('stores:resync-stock')
 
 Never call `app()`, `resolve()`, or `App::make()` inside controllers, managers, repositories, clients, or a job's
 `handle()` body; type-hint the dependency instead. Facades are allowed for framework services: `Log`, `Cache`, `DB`,
-`Http`, `Storage`, `Event`, `Gate`.
+`Http`, `Storage`, `Event`, `Gate`. `Storage`, `Cache`, and `Log` through the facade mean the default disk, store, or
+channel; a named one is injected ([LV29](#inject-values-with-contextual-attributes)).
 
 `app()` stays in three places where the framework offers no injection: a job's `failed()` method (Laravel calls it
 with the exception only, and a serialized job cannot hold services in its constructor), a trait used by an Eloquent
@@ -857,8 +875,8 @@ module reads it.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
-| `env('STOREFRONT_TOKEN')` | `config()->string('storefront.token')` |
-| `config('storefront.timeout')` | `config()->integer('storefront.timeout')` |
+| `env('STOREFRONT_TOKEN')` in a client | `#[Config('storefront.token')] private string $token` in its constructor |
+| `config('storefront.timeout')` in a static method or an enum | `config()->integer('storefront.timeout')` |
 
 > **Why?** Once the configuration is cached, `env()` returns `null` everywhere except in config files, so the code works
 > locally and breaks after deploy.
@@ -866,9 +884,14 @@ module reads it.
 ### Inject values with contextual attributes
 <!-- rule: LV29 -->
 
-Use `#[CurrentUser]`, `#[Config]`, `#[Storage]`, `#[Cache]`, `#[Log]`, and `#[RouteParameter]` on constructor or
-method parameters instead of calling `auth()->user()`, `config()`, or `Storage::disk()` inside the class, so the
-constructor shows every value the class depends on.
+Use `#[Config]`, `#[Storage]`, `#[Cache]`, and `#[Log]` on constructor parameters instead of calling `config()`,
+`Storage::disk('s3')`, `Cache::store('redis')`, or `Log::channel()` inside the class, so the constructor shows every
+value the class depends on. The default disk, store, or channel stays on the facade
+([LV27](#inject-through-the-constructor)).
+
+Use `#[CurrentUser]` and `#[RouteParameter]` only on a controller action or a form request method parameter, never on
+a constructor: a class built once would keep the first request's user
+([LV30](#pass-the-current-user-down)).
 
 **Exception:** `config()` with a typed getter stays where nothing can be injected: a static method, an enum, a data
 class, a config or route file, and the constructor of a queued job (it is serialized; inject in `handle()` instead).
@@ -918,7 +941,7 @@ Never call `auth()` or `Auth::` in a manager, a repository, or a validation rule
 
 A form request hands the user to a rule through the rule's constructor. It takes the user in `rules()` as
 `#[CurrentUser] ?User $user`: nullable, because API docs generators call `rules()` with no user. A rule that gets
-no user fails the field.
+no user fails the field. The user never enters any other constructor.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
@@ -930,17 +953,24 @@ no user fails the field.
 ### Call external APIs through the HTTP client
 <!-- rule: LV31 -->
 
-Always make outbound calls with `Http::` inside a `Clients/` class, with `timeout()`, `connectTimeout()`, `retry()`,
-and `throw()`, and take the base URL and credentials from config. Never use raw Guzzle or cURL.
+Always make outbound calls with `Http::` inside a `Clients/` class, with `timeout()`, `connectTimeout()`, and
+`retry()`, and take the base URL and credentials from config. Never use raw Guzzle or cURL.
+
+- `retry()` throws after the last attempt; add `throw()` only to a call without `retry()`.
+- `retry()` repeats on any 4xx or 5xx. A call that is not idempotent passes `when:` and retries only a
+  `ConnectionException`.
 
 ```php
 return Http::baseUrl($this->baseUrl)
     ->withToken($this->token)
     ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
     ->timeout(self::TIMEOUT_SECONDS)
-    ->retry(times: 3, sleepMilliseconds: 200)
-    ->post('/api/clear-cache', ['product_id' => $productId])
-    ->throw();
+    ->retry(
+        times: 3,
+        sleepMilliseconds: 200,
+        when: static fn (Throwable $exception): bool => $exception instanceof ConnectionException,
+    )
+    ->post('/api/clear-cache', ['product_id' => $productId]);
 ```
 
 > **Why?** The framework client has timeouts, retries, and `Http::fake()` built in; a call without a timeout hangs a
@@ -964,15 +994,20 @@ named constants.
 ### Defer and parallelize deliberately
 <!-- rule: LV33 -->
 
-Use `defer()` for work that must not delay the response and needs no retry, `Concurrency::run()` for independent slow
-calls, and `Http::pool()` for parallel requests. Work that must not be lost is a queued job, not `defer()`.
+Use `defer()` for work that must not delay the response and needs no retry, and `Http::pool()` for parallel requests.
+Work that must not be lost is a queued job, not `defer()`.
+
+- `defer()` runs only after a successful response, command, or job; chain `->always()` when it must run after a 4xx
+  or 5xx too.
+- Use `Concurrency::run()` only for slow independent work that is neither HTTP nor a query: its default driver
+  serializes each closure and boots the application in a new process. A closure never captures `$this`.
 
 ```php
 defer(fn () => $this->metrics->recordView($productId));
 
-[$clicks, $impressions] = Concurrency::run([
-    fn (): int => $this->repository->sumClicks($siteId),
-    fn (): int => $this->repository->sumImpressions($siteId),
+$responses = Http::pool(fn (Pool $pool): array => [
+    $pool->as('clicks')->get($this->clicksUrl),
+    $pool->as('impressions')->get($this->impressionsUrl),
 ]);
 ```
 
@@ -990,8 +1025,9 @@ or `Carbon::now()`.
 | `new DateTimeImmutable()` | `now()` |
 | `date('Y-m-d')` | `now()->toDateString()` |
 
-> **Why?** `now()` is the one clock a test can move with `travelTo()`; every other source makes time-dependent code
-> untestable.
+> **Why?** `now()` goes through the `Date` factory, so it returns the immutable type and moves with `travelTo()`.
+> `Carbon::now()` returns a mutable instance, and `new DateTimeImmutable()`, `time()`, and `date()` ignore the test
+> clock.
 
 ### Map errors outside controllers
 <!-- rule: LV35 -->
@@ -1050,7 +1086,8 @@ final class DuplicateTagException extends TagException
 <!-- rule: LV36 -->
 
 Always log with a `{placeholder}` message and a context array. Put cross-cutting IDs (request, tenant, job) into
-`Context::add()` once instead of repeating them in every call.
+`Context::add()` once instead of repeating them in every call. A custom log channel needs
+`'replace_placeholders' => true`, or the placeholder is left in the message.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
@@ -1068,7 +1105,7 @@ Always log with a `{placeholder}` message and a context array. Put cross-cutting
 
 Always create a migration with `php artisan make:migration` and a descriptive name. Never edit a merged migration.
 When modifying a column, repeat every attribute it already has. Give every foreign key an index and an explicit
-`onDelete` behaviour.
+`onDelete` behaviour. A migration holds only the schema change of its task.
 
 <table>
     <thead>
@@ -1131,8 +1168,10 @@ fix a generated docblock by hand.
 ### Test features through HTTP
 <!-- rule: LV40 -->
 
-Always test an endpoint through its route with `getJson()` or `postJson()` and assert with `assertStatus()`,
-`assertJsonPath()`, `assertJsonStructure()`, `assertDatabaseHas()`, and `assertModelMissing()`. One test class per
+Always test an endpoint through its route with `getJson()` or `postJson()` and assert with the named status
+assertion (`assertCreated()`, `assertConflict()`, `assertForbidden()`, `assertUnprocessable()`; `assertStatus()` only
+for a status that has none), `assertJsonPath()`, `assertJsonStructure()`, `assertDatabaseHas()`, and
+`assertModelMissing()`. One test class per
 endpoint or use case, mirrored under `tests/Feature/<Module>/`.
 
 ```php
@@ -1142,7 +1181,7 @@ public function testStoreWithDuplicateNameReturnsConflict(): void
 
     $response = $this->actingAs($this->editor)->postJson('/api/v1/tags', ['name' => 'news']);
 
-    $response->assertStatus(Response::HTTP_CONFLICT);
+    $response->assertConflict();
     $this->assertDatabaseCount('tags', 1);
 }
 ```
@@ -1210,8 +1249,8 @@ Tag::factory()->create(['name' => 'news']);
 ### Control time in tests
 <!-- rule: LV43 -->
 
-Always move the clock with `$this->travelTo()` or `$this->freezeTime()`. Never call `sleep()` and never depend on the
-real time.
+Always move the clock with `$this->travelTo()`, `$this->travel()`, or `$this->freezeTime()`. Never call `sleep()` and
+never depend on the real time.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
@@ -1224,7 +1263,7 @@ real time.
 <!-- rule: LV44 -->
 
 Always authenticate with `$this->actingAs()` and a factory user that holds the needed role or permission. Write one
-test for the allowed case and one that asserts `403` for a user without it.
+test for the allowed case and one that ends in `assertForbidden()` for a user without it.
 
 > **Why?** Only the forbidden case proves that the check exists; a suite of allowed cases still passes when the policy
 > is deleted.
@@ -1317,10 +1356,10 @@ A manager returns a model, a `Collection`, a paginator, a data class, or a scala
 <td>
 
 ```php
-public function list(): AnonymousResourceCollection
+public function list(int $perPage): AnonymousResourceCollection
 {
     return TagResource::collection(
-        $this->repository->findAll(),
+        $this->repository->findPage($perPage),
     );
 }
 ```
@@ -1329,10 +1368,10 @@ public function list(): AnonymousResourceCollection
 <td>
 
 ```php
-/** @return Collection<int, Tag> */
-public function list(): Collection
+/** @return LengthAwarePaginator<int, Tag> */
+public function list(int $perPage): LengthAwarePaginator
 {
-    return $this->repository->findAll();
+    return $this->repository->findPage($perPage);
 }
 ```
 
