@@ -358,8 +358,8 @@ never call `findOrFail()` in a controller.
 
 Use `Route::apiResource()` for CRUD, an invokable controller for a single action, named routes, and
 `Route::prefix()->middleware()->group()` for groups. Always register middleware aliases and global middleware in
-`bootstrap/app.php`. Never put `#[Authorize]` on a controller: it needs a bound model, and
-[LV9](#look-models-up-through-the-repository) rules route model binding out.
+`bootstrap/app.php`. Never put `#[Middleware]` or `#[Authorize]` on a controller: route middleware belongs to the
+route file, and `#[Authorize]` needs a bound model, which [LV9](#look-models-up-through-the-repository) rules out.
 
 ```php
 Route::prefix('v1')
@@ -371,7 +371,8 @@ Route::prefix('v1')
 ```
 
 > **Why?** Declarative routes show the whole surface of a module in one screen and keep URL shape, middleware, and names
-> consistent.
+> consistent. A middleware attribute on the controller splits the answer to "what runs before this endpoint" over two
+> files.
 
 ### Paginate every collection
 <!-- rule: LV11 -->
