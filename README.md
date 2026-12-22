@@ -3064,6 +3064,8 @@ raw response array.
 
 Never concatenate or interpolate a value into SQL, DQL, or a query builder expression. Use parameter binding
 (`setParameter`, `?` or `:name` placeholders) for every value, including values that come from your own code.
+Bind an enum as the enum in DQL, the ORM query builder, and `findBy()`. A DBAL query (`Connection::executeQuery()`,
+the DBAL query builder) cannot convert an enum: bind `$status->value` there.
 
 | ❌ Wrong:                                                  | ✅ Right:                                                                 |
 |-----------------------------------------------------------|--------------------------------------------------------------------------|
