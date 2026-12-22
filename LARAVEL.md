@@ -359,23 +359,30 @@ never call `findOrFail()` in a controller.
 ### Define routes declaratively
 <!-- rule: LV10 -->
 
-Use `Route::apiResource()` for CRUD, an invokable controller for a single action, named routes, and
-`Route::prefix()->middleware()->group()` for groups. Always register middleware aliases and global middleware in
+Write every route out: HTTP method, path, controller action, name, and middleware. Don't use `Route::apiResource()`.
+A resource controller holds the CRUD actions of its resource. Non-CRUD actions of one resource that call the same
+manager may share a controller; an action that stands alone gets an invokable controller. Group routes with
+`Route::prefix()->middleware()->group()`, and always register middleware aliases and global middleware in
 `bootstrap/app.php`. Never put `#[Middleware]` or `#[Authorize]` on a controller: route middleware belongs to the
 route file, and `#[Authorize]` needs a bound model, which [LV9](#look-models-up-through-the-repository) rules out.
 
 ```php
-Route::prefix('v1')
+Route::prefix('v1/tags')
+    ->name('tags.')
     ->middleware('auth:sanctum')
     ->group(function (): void {
-        Route::apiResource('tags', TagController::class)->only(['index', 'store']);
-        Route::post('tags/{id}/archive', ArchiveTagController::class)->name('tags.archive');
+        Route::get('', [TagController::class, 'index'])->middleware('can:tag_view')->name('index');
+        Route::post('', [TagController::class, 'store'])->middleware('can:tag_create')->name('store');
+        Route::post('{id}/archive', [TagStatusController::class, 'archive'])->middleware('can:tag_edit')->name('archive');
+        Route::post('{id}/restore', [TagStatusController::class, 'restore'])->middleware('can:tag_edit')->name('restore');
+        Route::get('options', TagOptionController::class)->name('options');
     });
 ```
 
-> **Why?** Declarative routes show the whole surface of a module in one screen and keep URL shape, middleware, and names
-> consistent. A middleware attribute on the controller splits the answer to "what runs before this endpoint" over two
-> files.
+> **Why?** One line per endpoint shows the whole surface of a module on one screen: method, path, action, name, and the
+> permission it needs. `Route::apiResource()` hides the list behind a convention, and with a permission per action it
+> grows `only()`, `parameters()`, and `middlewareFor()` calls that are harder to read than the routes they replace. A
+> middleware attribute on the controller splits the answer to "what runs before this endpoint" over two files.
 
 ### Paginate every collection
 <!-- rule: LV11 -->
