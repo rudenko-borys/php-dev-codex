@@ -1720,6 +1720,7 @@ are the tools and the settings that match this codex.
 | Larastan | `noImplicitQueryBuilderCall: true` | `Model::query()` in [Query through the model](#query-through-the-model) |
 | Larastan | `checkOctaneCompatibility: true`, for an application that runs on Octane | request state kept in a singleton |
 | [phpstan-strict-rules](https://github.com/phpstan/phpstan-strict-rules), [dead-code-detector](https://github.com/shipmonk-rnd/dead-code-detector) | included in `phpstan.neon` | [Pass static analysis](README.md#pass-static-analysis), [Remove dead code](README.md#remove-dead-code) |
+| [phpstan-disallowed-calls](https://github.com/spaze/phpstan-disallowed-calls) | the ban list below | `app()` in [Inject through the constructor](#inject-through-the-constructor), `auth()` in [Pass the current user down](#pass-the-current-user-down), `time()` and `date()` in [Read time from the framework](#read-time-from-the-framework), manual transactions in [Wrap the use case in a transaction](#wrap-the-use-case-in-a-transaction) |
 | [Deptrac](https://deptrac.github.io/deptrac/) | per module: one layer for the public folders (`Contracts`, `Data`, `Enums`, `Events`, `Exceptions`), one for the models, resources, and rules, one for the rest; the ruleset lists which modules each module may use | [Import only the public surface](#import-only-the-public-surface), [Read models of lower modules only](#read-models-of-lower-modules-only), [Keep dependencies one-way](#keep-dependencies-one-way) |
 | `Model::shouldBeStrict()` | switched on outside production, so the test suite runs under it | [Prevent N+1 queries](#prevent-n1-queries) |
 | [Infection](https://infection.github.io/) | optional; managers and policies only, because feature tests make a full run slow | [Test both sides of authorization](#test-both-sides-of-authorization): a surviving mutant in a policy is a missing `403` test |
@@ -1735,6 +1736,70 @@ Pint's `laravel` preset differs from the codex in three places. Override them in
         "declare_strict_types": true
     }
 }
+```
+
+The ban list for phpstan-disallowed-calls, in `phpstan.neon`. `allowExceptIn` bans a call only in the listed folders.
+Larastan resolves the `DB` facade to the connection, so the connection class is the one to name.
+
+```neon
+includes:
+    - vendor/spaze/phpstan-disallowed-calls/extension.neon
+
+parameters:
+    disallowedFunctionCalls:
+        -
+            function: ['app()', 'resolve()']
+            message: 'type-hint the dependency instead'
+            allowExceptIn:
+                - app/Modules/*/Controllers/*
+                - app/Modules/*/Managers/*
+                - app/Modules/*/Services/*
+                - app/Modules/*/Repositories/*
+                - app/Modules/*/Clients/*
+        -
+            function: 'auth()'
+            message: 'take the user as an argument'
+            allowExceptIn:
+                - app/Modules/*/Managers/*
+                - app/Modules/*/Services/*
+                - app/Modules/*/Repositories/*
+                - app/Modules/*/Clients/*
+                - app/Modules/*/Rules/*
+        -
+            function: ['time()', 'date()']
+            message: 'use now()'
+
+    disallowedStaticCalls:
+        -
+            method: 'Illuminate\Support\Facades\App::make()'
+            message: 'type-hint the dependency instead'
+            allowExceptIn:
+                - app/Modules/*/Controllers/*
+                - app/Modules/*/Managers/*
+                - app/Modules/*/Services/*
+                - app/Modules/*/Repositories/*
+                - app/Modules/*/Clients/*
+        -
+            method: 'Illuminate\Support\Facades\Auth::*()'
+            message: 'take the user as an argument'
+            allowExceptIn:
+                - app/Modules/*/Managers/*
+                - app/Modules/*/Services/*
+                - app/Modules/*/Repositories/*
+                - app/Modules/*/Clients/*
+                - app/Modules/*/Rules/*
+        -
+            method:
+                - 'Carbon\Carbon::now()'
+                - 'Carbon\CarbonImmutable::now()'
+                - 'Illuminate\Support\Carbon::now()'
+            message: 'use now()'
+        -
+            method:
+                - 'Illuminate\Database\Connection::beginTransaction()'
+                - 'Illuminate\Database\Connection::commit()'
+                - 'Illuminate\Database\Connection::rollBack()'
+            message: 'use the closure form DB::transaction()'
 ```
 
 Deptrac sees imports, not queries: it cannot tell a read of another module's model from a write, so
