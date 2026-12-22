@@ -358,7 +358,8 @@ never call `findOrFail()` in a controller.
 
 Use `Route::apiResource()` for CRUD, an invokable controller for a single action, named routes, and
 `Route::prefix()->middleware()->group()` for groups. Always register middleware aliases and global middleware in
-`bootstrap/app.php`.
+`bootstrap/app.php`. Never put `#[Authorize]` on a controller: it needs a bound model, and
+[LV9](#look-models-up-through-the-repository) rules route model binding out.
 
 ```php
 Route::prefix('v1')
@@ -446,7 +447,7 @@ public function brand(): BelongsTo
 
 Use `#[UseFactory]`, `#[UsePolicy]`, `#[ObservedBy]`, `#[ScopedBy]`, and `#[CollectedBy]` on the model. Never
 register the same thing in a service provider or override a method for it. `#[Table]`, `#[Fillable]`, `#[Hidden]`,
-and `#[Touches]` replace the matching properties; use one form across the project's models, never both.
+`#[Touches]`, and `#[WithoutTimestamps]` replace the matching properties; use one form across the project's models, never both.
 Don't use `#[UseEloquentBuilder]`: a custom builder is a home for query methods, and those belong to the repository
 ([LV12](#keep-models-to-mapping), [LV20](#query-through-the-model)).
 
@@ -813,13 +814,15 @@ provider with `Event::listen()`, not through global discovery.
 
 Name a job as a verb phrase with the `Job` suffix, a listener after the action it performs with the `Listener`
 suffix, and a command class as a verb phrase with the `Command` suffix. A command signature is `<module>:<action>` in
-kebab-case.
+kebab-case. Declare it with `#[Signature]` and the description with `#[Description]`, never with the `$signature` and
+`$description` properties.
 
 | ❌ Wrong: | ✅ Right: |
 |---|---|
 | `SiteMetricsJob` | `SyncSiteMetricsJob` |
 | `ProductPublishedListener` | `ClearStorefrontCacheListener` |
-| `$signature = 'importProducts'` | `$signature = 'products:import-from-sheet'` |
+| `#[Signature('importProducts')]` | `#[Signature('products:import-from-sheet')]` |
+| `protected $signature = 'products:import-from-sheet';` | `#[Signature('products:import-from-sheet')]` on the class |
 
 > **Why?** The name says what will run without opening the class, and the signature prefix groups a module's commands in
 > `artisan list`.
@@ -1653,7 +1656,8 @@ logger, config, or container from it.
 
 Every module has its own `<Module>ServiceProvider`, listed in `bootstrap/providers.php` in dependency order. It binds
 the module service and client interfaces, loads the module's routes, registers commands with `$this->commands()`,
-listeners with `Event::listen()`, and merges module config. Never wire a module in `AppServiceProvider`.
+listeners with `Event::listen()`, and merges module config. Never wire a module in `AppServiceProvider`, and never
+bind with `#[Bind]`, `#[Singleton]`, or `#[Scoped]` on an interface or class.
 
 When every provider would repeat the same wiring (a route group with the shared middleware), move it to one method of
 a shared base provider. A provider that needs none of it extends `ServiceProvider` directly.
@@ -1677,7 +1681,8 @@ final class TagServiceProvider extends ServiceProvider
 ```
 
 > **Why?** Everything a module adds to the application is visible in one file, and removing the provider line removes
-> the module.
+> the module. A binding attribute spreads the wiring over every interface and makes a contract import its own
+> implementation.
 
 ### Keep schema and tests global
 <!-- rule: MA15 -->

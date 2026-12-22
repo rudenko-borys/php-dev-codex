@@ -48,6 +48,7 @@ heading (`<!-- rule: XX -->`). [RULE_FORMAT](RULE_FORMAT.md) describes how to wr
     * [Use null-safe operators](#use-null-safe-operators)
     * [Use array search functions](#use-array-search-functions)
     * [Pipe chains of nested calls](#pipe-chains-of-nested-calls)
+    * [Mark secret parameters as sensitive](#mark-secret-parameters-as-sensitive)
 - [Strings and formatting](#strings-and-formatting)
     * [Use quotes properly](#use-quotes-properly)
     * [Prefer sprintf for string concatenation](#prefer-sprintf-for-string-concatenation)
@@ -1115,6 +1116,18 @@ Exception: a chain where a step needs a second argument stays nested, as in the 
 
 > **Why?** A pipe reads top to bottom in the order the calls run, while nested calls read inside out. A closure wrapper
 > adds more noise than the nesting it removes, and an IDE conversion can silently swap a step for another callable.
+
+### Mark secret parameters as sensitive
+<!-- rule: VP11 -->
+
+Always add `#[SensitiveParameter]` to a parameter that carries a password, token, API key, or other secret.
+
+| ❌ Wrong: | ✅ Right: |
+|---|---|
+| `public function login(string $email, string $password): Session` | `public function login(string $email, #[SensitiveParameter] string $password): Session` |
+
+> **Why?** A stack trace prints the arguments of every frame, so an exception thrown below the call writes the secret to
+> the log and the error tracker. With the attribute PHP prints a `SensitiveParameterValue` object instead.
 
 ## Strings and formatting
 
