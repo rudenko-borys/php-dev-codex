@@ -1388,8 +1388,25 @@ class, so such models stay non-readonly. Classes the framework mutates after con
 queued job, a console command) and classes without instance state (only static methods or constants) stay
 non-readonly too: there `readonly` changes nothing or breaks the framework.
 
-When only one property needs internal mutation, keep the rest `readonly` and declare that property with asymmetric
-visibility (`public private(set) int $hits = 0;`) instead of dropping `readonly` from the whole class.
+When only one property needs internal mutation, drop `readonly` from the class, mark every other property `readonly`
+one by one, and declare the mutating one with asymmetric visibility (`public private(set)`). A `readonly` class makes
+every property readonly, so it cannot hold that property.
+
+```php
+final class Counter
+{
+    public private(set) int $hits = 0;
+
+    public function __construct(public readonly string $name)
+    {
+    }
+
+    public function hit(): void
+    {
+        $this->hits++;
+    }
+}
+```
 
 > **Why?** Readonly modifier prevents accidental mutation after initialization and disallows dynamic property creation.
 
