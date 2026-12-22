@@ -10,7 +10,7 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 - **TC3 Comparison order**: variable on the left, constant on the right: `$value === null`, never `null === $value`.
 - **TC4 Compare booleans directly**: `return $valid;` not `return $valid === true;`. Exception: non-bool values (`preg_match($pattern, $value) === 1`).
 - **TC5 Check things explicitly**: never `empty()`. Use `$value === null`, `$array !== []`, `$string !== ''`, `$object !== null`, `count($countable) > 0`.
-- **TC6 Avoid mixed and untyped arrays**: no `mixed`; a method that always throws returns `never`; bare `array` needs an element-type PHPDoc (CO2). `mixed` stays in four places: a generic boundary that really accepts anything (a serializer, a cache adapter), a signature the framework dictates (`ValidationRule::validate(string $attribute, mixed $value, Closure $fail)`), a generic callback documented with `@template`, and raw external input before it is validated or narrowed.
+- **TC6 Avoid mixed and untyped arrays**: no `mixed`; every class constant has a type (`private const int GRAMS_IN_KILOGRAM = 1000;`); a method that always throws returns `never`; bare `array` needs an element-type PHPDoc (CO2). `mixed` stays in four places: a generic boundary that really accepts anything (a serializer, a cache adapter), a signature the framework dictates (`ValidationRule::validate(string $attribute, mixed $value, Closure $fail)`), a generic callback documented with `@template`, and raw external input before it is validated or narrowed.
 - **TC7 Pass static analysis**: code passes PHPStan 2 at the project level (`max` = level 10 for new projects) with zero errors. Resolve in order: fix the code → narrow untyped vendor values with `if (!$value instanceof T) { throw new UnexpectedValueException(...); }` (`/** @var */` only when a check is impossible) → stub file for wrong vendor PHPDoc → `@phpstan-ignore` only for a confirmed PHPStan/vendor bug with identifier + issue link on the same line.
 
 ## Control flow
@@ -46,18 +46,19 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 - **CM2 Write small and understandable methods**: max 50 lines per method. Exception: declarative config (schemas, form layouts).
 - **CM3 Use immutable dates**: `DateTimeImmutable` only, never `DateTime`.
 - **CM4 Use readonly classes and properties**: prefer `readonly` classes and properties. Exception: classes with internal mutable state (cache, memoization), Models filled from outside (readonly props can only be set inside the class), classes the framework mutates after construction, and classes without instance state (only static methods or constants), where `readonly` changes nothing. If only one property mutates, the class is not `readonly` (a `readonly` class makes every property readonly): mark the other properties `readonly` one by one and declare that one `public private(set)`.
-- **CM5 Make classes final**: `final` on every class except `Abstract*` bases, Doctrine entities, and classes a framework subclasses.
+- **CM5 Make classes final**: `final` on every class except `Abstract*` bases, classes a framework subclasses, and Doctrine entities while the project generates proxy classes; with native lazy objects (`enableNativeLazyObjects(true)`, ORM 3.4+) entities are `final` too.
 - **CM6 Use constructor property promotion**: dependencies and fields as promoted constructor properties; no separate declaration + assignment.
 - **CM7 Order class members**: constants → properties → constructor → public → protected → private; callee directly below its first caller.
 - **CM8 Separate commands from queries**: a method either mutates and returns `void`, or returns a value with no side effects. Exception: `create()` returns the created entity (in `Manager::create()` and in the composite service method that delegates to it); never return a nullable id or bool as a success signal.
 - **CM9 Inject the clock**: never `new DateTimeImmutable()`, `time()`, `date()` in services; inject `Psr\Clock\ClockInterface` and use `$this->clock->now()`. Exception: timestamps set inside Doctrine lifecycle callbacks in the entity (`#[ORM\PrePersist]`), display-only console output. A `createdAt` set on a model in a service uses the clock.
 - **CM10 Use attributes instead of annotations**: `#[Route]`, `#[ORM\Column]`, `#[Assert\NotBlank]`; never `@Route` / `@ORM` docblocks.
 - **CM12 Chain on new without extra parentheses**: call straight on the new object, `new Foo()->bar()`: `new ArrayObject($items)->count()`, never `(new ArrayObject($items))->count()`; always keep the constructor `()`.
+- **CM13 Mark overriding methods**: `#[\Override]` on every method that overrides a parent method or implements an interface method.
 
 ## Enums
 
 - **EN1 Use backed enums for persisted values**: anything stored, sent, or configured is a backed enum. `string` backing when people/external systems read the value; `int` when numeric by nature or the column is in a hot path. Never constants for closed sets.
-- **EN2 Convert enums at the boundaries**: let the framework map input to the enum (enum-typed Model property + `#[MapRequestPayload]` / `#[MapQueryString]`, `EnumType` form, `EnumRequirement` route); `tryFrom()` only where no mapping exists (console args, vendor payloads), `null` = validation error. Inside the app pass the enum, never `->value`. `match` on an enum is exhaustive, no `default`.
+- **EN2 Convert enums at the boundaries**: let the framework map input to the enum (enum-typed Model property + `#[MapRequestPayload]` / `#[MapQueryString]`, `EnumType` form, `EnumRequirement` route, an enum-typed `#[Argument]` / `#[Option]` in a console command); `tryFrom()` only where no mapping exists (vendor payloads), `null` = validation error. Inside the app pass the enum, never `->value`. `match` on an enum is exhaustive, no `default`.
 
 ## Exceptions
 

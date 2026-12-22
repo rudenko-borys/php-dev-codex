@@ -28,7 +28,6 @@ Target stack for all examples: PHP 8.5, Laravel 13, PHPUnit 13.
 | [Validate at the presentation layer](README.md#validate-at-the-presentation-layer) | [Validate with form requests](#validate-with-form-requests) |
 | [Build fixtures with builders](README.md#build-fixtures-with-builders) | [Build data with factories](#build-data-with-factories) |
 | [Event subscriber naming](README.md#event-subscriber-naming) | suffix `Listener`: [Name jobs, listeners, and commands](#name-jobs-listeners-and-commands) |
-| [Event naming](README.md#event-naming), [Event class naming](README.md#event-class-naming) | the past-tense class name stays; an event has no `NAME` constant, it is dispatched by class |
 | [Model without defaults](README.md#model-without-defaults), [Model without logic](README.md#model-without-logic), the `Model` suffix in [Class naming](README.md#class-naming) | they describe a data class in `Data/`; an Eloquent model in `Models/` follows [Keep models to mapping](#keep-models-to-mapping) |
 | [Fetch-only repository](README.md#fetch-only-repository): `Manager::get()` as the one place that throws | the repository `findOneOrFail()` throws: [Look models up through the repository](#look-models-up-through-the-repository) |
 | [Inject dependencies through the constructor](README.md#inject-dependencies-through-the-constructor): an interface for every Infrastructure dependency | an interface only at a boundary: [Write interfaces only at a boundary](#write-interfaces-only-at-a-boundary) |

@@ -13,8 +13,9 @@
 
 A set of opinionated rules and conventions for writing consistent, readable, and maintainable PHP code.
 
-PHP code style extends [PSR-1](https://www.php-fig.org/psr/psr-1) and [PSR-12](https://www.php-fig.org/psr/psr-12),
-so code must also follow these standards to be compatible with this codex.
+PHP code style extends [PSR-1](https://www.php-fig.org/psr/psr-1) and
+[PER Coding Style 3.0](https://www.php-fig.org/per/coding-style/), the successor of PSR-12, so code must also follow
+these standards to be compatible with this codex.
 
 For AI coding agents there is a dedicated version of this codex: see [agent/README.md](agent/README.md). To let
 agents and reviews point at a specific rule, every rule also carries a stable ID in an invisible comment under its
@@ -68,6 +69,7 @@ rules it replaces here.
     * [Inject the clock](#inject-the-clock)
     * [Use attributes instead of annotations](#use-attributes-instead-of-annotations)
     * [Chain on new without extra parentheses](#chain-on-new-without-extra-parentheses)
+    * [Mark overriding methods](#mark-overriding-methods)
 - [Enums](#enums)
     * [Use backed enums for persisted values](#use-backed-enums-for-persisted-values)
     * [Convert enums at the boundaries](#convert-enums-at-the-boundaries)
@@ -141,6 +143,7 @@ rules it replaces here.
     * [Pull request naming](#pull-request-naming)
     * [Use rebase](#use-rebase)
     * [Squash](#squash)
+- [Tooling](#tooling)
 
 ---
 
@@ -267,7 +270,7 @@ Apply this even when the variable can only ever hold one of the conflated values
 ### Avoid mixed and untyped arrays
 <!-- rule: TC6 -->
 
-Declare a precise type for every parameter, property, and return value. Never use `mixed`. Use `never` as the
+Declare a precise type for every parameter, property, class constant, and return value. Never use `mixed`. Use `never` as the
 return type of a method that always throws. A bare `array` is not a precise type either: give it an element type in
 PHPDoc, see [Document array element types with PHPDoc](#document-array-element-types-with-phpdoc).
 
@@ -275,6 +278,7 @@ PHPDoc, see [Document array element types with PHPDoc](#document-array-element-t
 |------------------------------------|---------------------------------------------------------|
 | `function handle(mixed $payload)`  | `function handle(OrderModel $payload)`                  |
 | `function fail(string $message): void` | `function fail(string $message): never`             |
+| `private const GRAMS_IN_KILOGRAM = 1000;` | `private const int GRAMS_IN_KILOGRAM = 1000;`    |
 
 **Exception:** `mixed` in a generic boundary that really accepts anything (a serializer, a cache adapter), documented
 with a PHPDoc that narrows it where possible. The same holds for a signature the framework dictates
@@ -1421,7 +1425,9 @@ entity). Prefer composition and interfaces over inheritance.
 | `class ProductManager`        | `final class ProductManager`          |
 | `readonly class UserService`  | `final readonly class UserService`    |
 
-**Exception:** Doctrine entities (proxies extend them) and classes a framework must subclass.
+**Exception:** classes a framework must subclass, and Doctrine entities while the project generates proxy classes
+(a proxy extends the entity). With native lazy objects (`enableNativeLazyObjects(true)`, Doctrine ORM 3.4+ on
+PHP 8.4+) no proxy class exists, and entities are `final` too.
 
 > **Why?** A class that nobody extends has no hidden subclasses to break when it changes. Removing `final` later is
 > free; adding it later breaks downstream code.
@@ -1583,14 +1589,15 @@ size matters. In both cases the enum is the single map between the case name and
 
 Let the framework turn raw input into the enum at the entrypoint: an enum-typed property on the request Model
 mapped with `#[MapRequestPayload]` / `#[MapQueryString]`, `EnumType` in forms, `EnumRequirement` in routes (in
-Laravel: enum casts and the `Enum` validation rule). Call `tryFrom()` yourself only where no mapping exists (console
-arguments, third-party payloads) and treat `null` as a validation error. Inside the application pass the enum, never
+Laravel: enum casts and the `Enum` validation rule), an enum-typed `#[Argument]` or `#[Option]` in a console command.
+Call `tryFrom()` yourself only where no mapping exists (a third-party payload) and treat `null` as a validation error. Inside the application pass the enum, never
 its backing value. Match on enums exhaustively, without `default`.
 
 | ❌ Wrong:                                              | ✅ Right:                                                    |
 |-------------------------------------------------------|-------------------------------------------------------------|
 | `$this->service->update($id, $request->get('status'))` | `public StatusEnum $status;` on the request Model, mapped by `#[MapRequestPayload]` |
-| `$this->service->update($id, $input->getArgument('status'))` | `StatusEnum::tryFrom($input->getArgument('status')) ?? throw new InvalidArgumentException(...)` |
+| `$this->service->update($id, $input->getArgument('status'))` | `#[Argument] StatusEnum $status` in the command's `__invoke()` |
+| `$this->service->update($id, $payload['status'])` (vendor webhook) | `StatusEnum::tryFrom($payload['status']) ?? throw new InvalidArgumentException(...)` |
 | `$this->repository->findByStatus($status->value)`     | `$this->repository->findByStatus($status)`                  |
 | `match ($status) { ..., default => '' }`               | `match ($status) { StatusEnum::Active => ..., StatusEnum::Archived => ... }` |
 
@@ -1974,6 +1981,18 @@ consumer.
 > **Why?** Dead code is read, searched, refactored, and tested like live code, but delivers nothing. Version control
 > keeps it if it is ever needed again.
 
+### Mark overriding methods
+<!-- rule: CM13 -->
+
+Add `#[\Override]` to every method that overrides a parent method or implements an interface method.
+
+| ❌ Wrong:                                  | ✅ Right:                                               |
+|-------------------------------------------|--------------------------------------------------------|
+| `public function supports(...): bool` in a voter | `#[\Override]` above `public function supports(...): bool` |
+
+> **Why?** When the parent method is renamed or removed, PHP stops with an error instead of leaving a method that
+> nothing calls. The attribute also shows a reader that the signature is not the class's own to change.
+
 ---
 
 ## General naming
@@ -2291,8 +2310,8 @@ receives the source (entity, array, response) and returns a new Model; it never 
 ### Event naming
 <!-- rule: MN4 -->
 
-Name events in past-tense verbs, prefixed by resource for which some action happened. Separate the resource and action
-with a dot.
+Name an event after what happened: the resource followed by a past-tense verb. The class is the only name of the
+event. Don't give it a name constant and don't pass a name to `dispatch()`.
 
 <table>
     <thead>
@@ -2306,9 +2325,9 @@ with a dot.
 <td>
 
 ```php
-class UserEvent extends Event
+final class UserCreateEvent
 {
-    public const USER_CREATE = 'user_create';
+    public const string NAME = 'user.create';
 }
 ```
 
@@ -2316,9 +2335,8 @@ class UserEvent extends Event
 <td>
 
 ```php
-final class UserCreatedEvent extends Event
+final class UserCreatedEvent
 {
-    public const NAME = 'user.created';
 }
 ```
 
@@ -2327,33 +2345,34 @@ final class UserCreatedEvent extends Event
     </tbody>
 </table>
 
-An event must have only one name to comply with the Single Responsibility Principle.
-
 > **Why?** Events should be used only after something happened. Present tense verb would indicate that event should
-> make something, which would be a misuse of event system.
+> make something, which would be a misuse of event system. The dispatcher finds listeners by class, so a string name
+> is a second name that can drift from the first.
 
 ### Event class naming
 <!-- rule: MN5 -->
 
-Use the event name for the event class name and add the `Event` suffix. See example above.
+Add the `Event` suffix to the event class name. One class is one event.
 
-| ❌ Wrong:                                   | ✅ Right:                                       |
-|--------------------------------------------|------------------------------------------------|
-| `class UserCreated` (`'user.created'`)     | `class UserCreatedEvent` (`'user.created'`)    |
-| `class CreatedUserEvent` (`'user.created'`) | `class UserCreatedEvent` (`'user.created'`)   |
-| `class UserEvent` (`'user.created'`, `'user.deleted'`) | `class UserCreatedEvent` + `class UserDeletedEvent` |
+| ❌ Wrong:                                        | ✅ Right:                                            |
+|-------------------------------------------------|-----------------------------------------------------|
+| `class UserCreated`                             | `class UserCreatedEvent`                            |
+| `class CreatedUserEvent`                        | `class UserCreatedEvent`                            |
+| `class UserEvent` (created and deleted)         | `class UserCreatedEvent` + `class UserDeletedEvent` |
 
-> **Why?** Since an event can only have one concrete class, its name must match the `NAME` constant.
+> **Why?** The suffix tells an event apart from the entity and from the listener, and one class per event lets a
+> listener subscribe to exactly what it handles.
 
 ### Event subscriber naming
 <!-- rule: MN6 -->
 
-The subscriber must be named according to the action it will perform with the suffix `Subscriber`.
+Name a subscriber or a listener after the action it performs, with the suffix `Subscriber` or `Listener`. A listener
+is a class of one action marked with `#[AsEventListener]`; use a subscriber when one action reacts to several events.
 
 | ❌ Wrong:                                   | ✅ Right:                                       |
 |--------------------------------------------|------------------------------------------------|
 | `class UserCreatedSubscriber`              | `class SendWelcomeEmailSubscriber`             |
-| `class UserEventListener`                  | `class ResetPasswordSubscriber`                |
+| `class UserEventListener`                  | `class ResetPasswordListener`                  |
 | `class UserSubscriber` (sends email, resets password) | `class SendWelcomeEmailSubscriber` + `class ResetPasswordSubscriber` |
 
 > **Why?** A subscriber can receive many events, but with the same required action, so its name must describe the
@@ -2482,12 +2501,35 @@ An action that does not map to create, read, update, or delete is a `POST` to a 
 Name commands `app:<domain>:<action>` in lowercase with hyphens, where `<domain>` is the bundle or domain folder and
 `<action>` is an imperative verb phrase. The class is `<Action><Domain>Command`.
 
+Write a command as an invokable class: `#[AsCommand]` on the class, the work in `__invoke()`, arguments and options
+as its parameters with `#[Argument]` and `#[Option]`. Don't extend `Command` to override `configure()` and
+`execute()`.
+
+```php
+#[AsCommand(name: 'app:import:pull-templates', description: 'Pull templates from the provider')]
+final readonly class PullTemplatesImportCommand
+{
+    public function __construct(private TemplateImportService $service)
+    {
+    }
+
+    public function __invoke(#[Argument] ProviderEnum $provider, #[Option] bool $dryRun = false): int
+    {
+        $this->service->pull($provider, $dryRun);
+
+        return Command::SUCCESS;
+    }
+}
+```
+
 | ❌ Wrong:                     | ✅ Right:                                                  |
 |------------------------------|-----------------------------------------------------------|
 | `import-templates`           | `app:import:pull-templates` (`PullTemplatesImportCommand`) |
 | `app:ImportTemplates`        | `app:import:pull-templates`                               |
 
-> **Why?** The prefix groups commands by domain in `bin/console list`, and the verb says what running it does.
+> **Why?** The prefix groups commands by domain in `bin/console list`, and the verb says what running it does. An
+> invokable command declares its input once, typed, in the signature, where `configure()` and `getArgument()` name it
+> twice as strings.
 
 ### Message handler naming
 <!-- rule: SN2 -->
@@ -2970,8 +3012,7 @@ final readonly class UserManager
     {
         // ...
 
-        $event = new UserCreatedEvent($user);
-        $this->eventDispatcher->dispatch($event, UserCreatedEvent::NAME);
+        $this->eventDispatcher->dispatch(new UserCreatedEvent($user));
 
         return $user;
     }
@@ -3335,5 +3376,28 @@ Use the squash option to merge a PR when there is more than one commit. Delete b
 
 > **Why?** This significantly reduces the number of commits in the target branch, which in turn allows you to move
 > through the history of the branch faster.
+
+---
+
+## Tooling
+
+A rule that a tool can check is checked by the tool in the project's quality gate; review covers what is left. The
+[`config/`](config) folder holds ready configs: copy them to the project root and edit the paths.
+
+| Tool | Config | Checks |
+|---|---|---|
+| [PHP_CodeSniffer](https://github.com/PHPCSStandards/PHP_CodeSniffer) with [Slevomat Coding Standard](https://github.com/slevomat/coding-standard) | [`config/phpcs.xml.dist`](config/phpcs.xml.dist) | [Enable strict typing](#enable-strict-typing), [Comparison order](#comparison-order), native types and typed constants of [Avoid mixed and untyped arrays](#avoid-mixed-and-untyped-arrays), [Avoid assignments in conditions](#avoid-assignments-in-conditions), [Avoid unnecessary variables](#avoid-unnecessary-variables), [Use null-safe operators](#use-null-safe-operators), [Add trailing comma](#add-trailing-comma), [Use constructor property promotion](#use-constructor-property-promotion), [Eliminate redundant PHPDoc](#eliminate-redundant-phpdoc), [Abstract class naming](#abstract-class-naming), [Trait naming](#trait-naming), [Constant and enum case naming](#constant-and-enum-case-naming) |
+| [PHPStan](https://phpstan.org) with [strict rules](https://github.com/phpstan/phpstan-strict-rules) | [`config/phpstan.neon.dist`](config/phpstan.neon.dist) | [Pass static analysis](#pass-static-analysis), [Use strict comparison operators](#use-strict-comparison-operators), [Check things explicitly](#check-things-explicitly), [Mark overriding methods](#mark-overriding-methods) |
+| `php bin/check-sync.php` | this repository only | the codex and its agent version say the same thing |
+
+A comment above each sniff in `phpcs.xml.dist` names the rule it checks. `phpcbf` fixes most of them, typed constants
+included. A project on PHP-CS-Fixer with the `@Symfony` set must switch `yoda_style` off, or the fixer rewrites
+`$value === null` against [Comparison order](#comparison-order):
+
+```php
+'yoda_style' => ['equal' => false, 'identical' => false, 'less_and_greater' => false],
+```
+
+A Laravel project uses the tools listed in the [Laravel codex](LARAVEL.md#tooling).
 
 [^1]:_Model_ - aka DTO, used for moving data, that enters the application, around functionality.

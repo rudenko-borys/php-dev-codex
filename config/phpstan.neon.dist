@@ -1,0 +1,18 @@
+# PHPStan config for the PHP developer codex. Copy to the project root as phpstan.neon.dist.
+# Needs: phpstan/phpstan ^2.1, phpstan/phpstan-strict-rules, phpstan/phpstan-deprecation-rules.
+includes:
+    - vendor/phpstan/phpstan-strict-rules/rules.neon       # TC2, TC5
+    - vendor/phpstan/phpstan-deprecation-rules/rules.neon
+    # Symfony and Doctrine projects add:
+    # - vendor/phpstan/phpstan-symfony/extension.neon
+    # - vendor/phpstan/phpstan-symfony/rules.neon
+    # - vendor/phpstan/phpstan-doctrine/extension.neon
+    # - vendor/phpstan/phpstan-doctrine/rules.neon
+
+parameters:
+    level: max                                              # TC7; an existing project keeps its own level
+    paths:
+        - src
+        - tests
+    checkMissingOverrideMethodAttribute: true               # CM13
+    reportUnmatchedIgnoredErrors: true                      # TC7: a stale ignore is an error

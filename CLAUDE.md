@@ -7,6 +7,9 @@ This repository is a coding style guide, not an application. Two deliverables mu
 - `agent/rules/*.md`: the Claude Code version, one line per rule with the same ID. `agent/README.md` explains the
   layout and the writing style for agent rules.
 
+`config/` holds the PHP_CodeSniffer and PHPStan configs that the Tooling section of `README.md` points to; a comment
+above a sniff names the rule it checks.
+
 `LARAVEL.md` is a third document: Laravel framework rules (`LV*`) and module architecture rules (`MA*`) in the same
 `RULE_FORMAT.md` format, with its own table of contents. Its agent version is `agent/rules/laravel.md` (`LV*`) and
 `agent/rules/modules.md` (`MA*`), and `bin/check-sync.php` checks it the same way as `README.md`. Its examples target
