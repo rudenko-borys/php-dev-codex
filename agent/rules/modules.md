@@ -3,6 +3,9 @@
 Copy into a Laravel project only. Always loaded. IDs match `LARAVEL.md` of the codex. Applies when the application
 has `app/Modules/`. These rules replace AD1 and AD2 (layers and directory tree), give AD6 its Laravel form (MA8), and
 replace AD7 between modules: a call that needs an answer goes to the module service, a reaction goes through an event.
+MA7 replaces the interface-per-dependency part of AD8, and LV9 the single throwing `Manager::get()` of AD5. In AD3, AD4
+and TN1 "Model" means a data class in `Data/`; an Eloquent model in `Models/` follows LV12 and LV13. MN4 and MN5 keep
+the past-tense class name, with no `NAME` constant: an event is dispatched by class.
 
 - **MA1 Group code by module**: all application code lives in `app/Modules/<Module>/`, one PascalCase singular folder per business capability (`Billing`, `Catalog`), never one per table or per model and never a layer name (`Models`, `Repositories`, `Helpers`). No type-grouped folders at `app/` root (`app/Models`, `app/Http`, `app/Jobs`, `app/Data`, `app/Support`). `app/Providers/` holds framework-level providers only.
 - **MA2 Use the closed folder vocabulary**: inside a module only `Routes/ Controllers/ Requests/ Resources/ Managers/ Services/ Repositories/ Models/ Enums/ Data/ Contracts/ Clients/ Support/ Jobs/ Commands/ Middleware/ Policies/ Rules/ Events/ Listeners/ Exceptions/ config/` plus `<Module>ServiceProvider.php` at the module root. `config/` is lowercase and holds plain PHP config files, no classes (LV28). Create a folder only when it has a class. A new folder name is a change to the guide, not a local decision.

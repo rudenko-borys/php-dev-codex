@@ -1,16 +1,16 @@
 # PHP codex: core rules
 
 Always loaded. IDs match headings in the human codex (README.md of php-dev-codex). Cite IDs in reviews.
-Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where a rule names it: `private(set)`, `new Foo()->bar()`, `array_find/any/all/first/last`, `clone($obj, [...])`.
+Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where a rule names it: `private(set)`, `new Foo()->bar()`, `array_find/any/all/first/last`.
 
 ## Types and comparisons
 
 - **TC1 Enable strict typing**: `declare(strict_types=1);` is the first statement of every PHP file.
 - **TC2 Use strict comparison operators**: only `===` / `!==`; cast both operands first if types differ. `in_array(..., strict: true)` always.
 - **TC3 Comparison order**: variable on the left, constant on the right: `$value === null`, never `null === $value`.
-- **TC4 Compare booleans directly**: `return $valid;` not `return $valid === true;`. Exception: non-bool values (`strpos(...) === false`).
+- **TC4 Compare booleans directly**: `return $valid;` not `return $valid === true;`. Exception: non-bool values (`preg_match($pattern, $value) === 1`).
 - **TC5 Check things explicitly**: never `empty()`. Use `$value === null`, `$array !== []`, `$string !== ''`, `$object !== null`, `count($countable) > 0`.
-- **TC6 Avoid mixed and untyped arrays**: no `mixed`; a method that always throws returns `never`; bare `array` needs an element-type PHPDoc (CO2). `mixed` stays in three places: a signature the framework dictates (`ValidationRule::validate(string $attribute, mixed $value, Closure $fail)`), a generic callback documented with `@template`, and raw external input before it is validated or narrowed.
+- **TC6 Avoid mixed and untyped arrays**: no `mixed`; a method that always throws returns `never`; bare `array` needs an element-type PHPDoc (CO2). `mixed` stays in four places: a generic boundary that really accepts anything (a serializer, a cache adapter), a signature the framework dictates (`ValidationRule::validate(string $attribute, mixed $value, Closure $fail)`), a generic callback documented with `@template`, and raw external input before it is validated or narrowed.
 - **TC7 Pass static analysis**: code passes PHPStan 2 at the project level (`max` = level 10 for new projects) with zero errors. Resolve in order: fix the code → narrow untyped vendor values with `if (!$value instanceof T) { throw new UnexpectedValueException(...); }` (`/** @var */` only when a check is impossible) → stub file for wrong vendor PHPDoc → `@phpstan-ignore` only for a confirmed PHPStan/vendor bug with identifier + issue link on the same line.
 
 ## Control flow
@@ -30,7 +30,7 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 - **VP6 Avoid flag arguments**: no `bool` parameter that switches behaviour; split into two methods or pass an enum. Exception: a boolean that is data (`active: true`) passed as a named argument.
 - **VP7 Avoid output arguments**: return results; no `&` references, no "pass a model in to fill it". Exception: built-ins like `preg_match`.
 - **VP8 Use null-safe operators**: `$user?->getEmail()`, `$options['limit'] ?? 10` instead of `isset`/ternary/`if` for null. Max two `?->` in a chain.
-- **VP9 Use array search functions**: `array_find()`, `array_find_key()`, `array_any()`, `array_all()`, `array_first()`, `array_last()` instead of a `foreach` that searches and breaks or `reset()`/`end()`. Plain membership stays `in_array(..., strict: true)`.
+- **VP9 Use array search functions**: `array_find()`, `array_find_key()`, `array_any()`, `array_all()`, `array_first()`, `array_last()` instead of a `foreach` that searches and breaks or `reset()`/`end()`; `array_first()`/`array_last()` give `null` for an empty array where `reset()`/`end()` gave `false`, so update a check against `false`. Plain membership stays `in_array(..., strict: true)`.
 - **VP10 Pipe chains of nested calls**: 3+ nested calls where each step takes the previous result as its only argument → `$title |> mb_trim(...) |> mb_strtolower(...) |> rawurlencode(...)`, one step per line. Never wrap a step in a closure to fit the pipe (a step with a second argument keeps the chain nested); never pipe two calls.
 - **VP11 Mark secret parameters as sensitive**: `#[SensitiveParameter]` on every parameter that carries a password, token, API key or other secret (`#[SensitiveParameter] string $password`), so a stack trace shows `SensitiveParameterValue`, not the value.
 

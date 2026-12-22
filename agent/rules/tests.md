@@ -5,7 +5,7 @@ paths:
 
 # PHP codex: testing
 
-Loaded when editing tests. IDs match the human codex. PHPUnit with attributes (`#[Test]`, `#[DataProvider]`).
+Loaded when editing tests. IDs match the human codex. PHPUnit with attributes (`#[DataProvider]`); test methods keep the `test` prefix (TS2), never `#[Test]`.
 
 - **TS1 Mirror the source tree**: `src/Application/Gps/GpsService.php` → `tests/Application/Gps/GpsServiceTest.php` (optionally under `tests/Unit|Integration|Functional`).
 - **TS2 Name tests by scenario**: `test<Method><Scenario><Expectation>` (`testCreateWithDuplicateEmailThrowsException`), camelCase only. Never `testCreate`, `testCreate2`, `testItWorks`.

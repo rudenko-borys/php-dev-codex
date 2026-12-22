@@ -20,6 +20,9 @@ For AI coding agents there is a dedicated version of this codex: see [agent/READ
 agents and reviews point at a specific rule, every rule also carries a stable ID in an invisible comment under its
 heading (`<!-- rule: XX -->`). [RULE_FORMAT](RULE_FORMAT.md) describes how to write a rule.
 
+Laravel projects add the [Laravel codex](LARAVEL.md): framework rules and module architecture, with a table of the
+rules it replaces here.
+
 ---
 
 ## Table of contents
@@ -237,7 +240,7 @@ Don't perform identity comparisons against `true` or `false` when a variable is 
 **Exception:** when a variable is not strictly `boolean`.
 
 ```php
-return strpos($haystack, $needle) === false;
+return preg_match($pattern, $value) === 1;
 ```
 
 > **Why?** To reduce complexity.
@@ -1052,6 +1055,8 @@ $first = array_first($rows);
 </table>
 
 Use `in_array($needle, $haystack, strict: true)` for a plain membership test; `array_any` is for a predicate.
+`array_first()` and `array_last()` return `null` for an empty array where `reset()` and `end()` returned `false`:
+update a check that compared the result with `false`.
 
 > **Why?** The function name states the intent (find one, check any, check all) that a loop with a `break` forces the
 > reader to reconstruct, and there is no loop variable or flag left behind.
@@ -1066,8 +1071,8 @@ the pipe, and never pipe two calls.
 <table>
     <thead>
         <tr>
-            <th>❌ Wrong:</th>
-            <th>✅ Right:</th>
+            <th>❌ Wrong</th>
+            <th>✅ Right</th>
         </tr>
     </thead>
     <tbody>
@@ -1112,7 +1117,7 @@ $path = mb_rtrim(mb_strtolower(mb_trim($value)), '/');
     </tbody>
 </table>
 
-Exception: a chain where a step needs a second argument stays nested, as in the second row.
+**Exception:** a chain where a step needs a second argument stays nested, as in the second row.
 
 > **Why?** A pipe reads top to bottom in the order the calls run, while nested calls read inside out. A closure wrapper
 > adds more noise than the nesting it removes, and an IDE conversion can silently swap a step for another callable.
@@ -2180,7 +2185,7 @@ class Entity
 
 Use verbs for methods that perform action and/or return something, questions only for methods which return boolean.
 
-Questions must start with `has`, `is`, `can`, `must` - these cannot make any side effect and always return boolean.
+Questions must start with `has`, `is`, `are`, `can`, `must` - these cannot make any side effect and always return boolean.
 
 For entities use `is` or `are` for boolean getters, `get` for other getters, `set` for setters, `add` for adders
 and `remove` for removers.
@@ -3063,7 +3068,7 @@ Never concatenate or interpolate a value into SQL, DQL, or a query builder expre
 | ❌ Wrong:                                                  | ✅ Right:                                                                 |
 |-----------------------------------------------------------|--------------------------------------------------------------------------|
 | `"SELECT * FROM product WHERE id = $id"`                  | `'SELECT * FROM product WHERE id = :id'` + `['id' => $id]`               |
-| `->where(sprintf("p.status = '%s'", $status))`           | `->where('p.status = :status')->setParameter('status', $status->value)`   |
+| `->where(sprintf("p.status = '%s'", $status))`           | `->where('p.status = :status')->setParameter('status', $status)`          |
 
 > **Why?** Binding is the only reliable defence against SQL injection, and it lets the database cache the query plan.
 
