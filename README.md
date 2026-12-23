@@ -105,7 +105,6 @@ rules it replaces here.
     * [Repository method naming](#repository-method-naming)
     * [Filler and provider method naming](#filler-and-provider-method-naming)
     * [Event naming](#event-naming)
-    * [Event class naming](#event-class-naming)
     * [Event subscriber naming](#event-subscriber-naming)
 - [Routing naming](#routing-naming)
     * [Route path naming](#route-path-naming)
@@ -2310,58 +2309,21 @@ receives the source (entity, array, response) and returns a new Model; it never 
 ### Event naming
 <!-- rule: MN4 -->
 
-Name an event after what happened: the resource followed by a past-tense verb. The class is the only name of the
-event. Don't give it a name constant and don't pass a name to `dispatch()`.
+Name an event class as the resource, a past-tense verb, and the `Event` suffix: `UserCreatedEvent`. One class is one
+event. The class is the only name of the event. Don't give it a name constant and don't pass a name to `dispatch()`.
 
-<table>
-    <thead>
-        <tr>
-            <th>❌ Wrong</th>
-            <th>✅ Right</th>
-        </tr>
-    </thead>
-    <tbody>
-        <tr>
-<td>
-
-```php
-final class UserCreateEvent
-{
-    public const string NAME = 'user.create';
-}
-```
-
-</td>
-<td>
-
-```php
-final class UserCreatedEvent
-{
-}
-```
-
-</td>
-        </tr>
-    </tbody>
-</table>
+| ❌ Wrong:                                                    | ✅ Right:                                            |
+|-------------------------------------------------------------|-----------------------------------------------------|
+| `class UserCreateEvent`                                     | `class UserCreatedEvent`                            |
+| `class UserCreated`                                         | `class UserCreatedEvent`                            |
+| `class CreatedUserEvent`                                    | `class UserCreatedEvent`                            |
+| `class UserEvent` (created and deleted)                     | `class UserCreatedEvent` + `class UserDeletedEvent` |
+| `public const string NAME = 'user.created';` in the event   | no constant, the class names the event              |
 
 > **Why?** Events should be used only after something happened. Present tense verb would indicate that event should
-> make something, which would be a misuse of event system. The dispatcher finds listeners by class, so a string name
-> is a second name that can drift from the first.
-
-### Event class naming
-<!-- rule: MN5 -->
-
-Add the `Event` suffix to the event class name. One class is one event.
-
-| ❌ Wrong:                                        | ✅ Right:                                            |
-|-------------------------------------------------|-----------------------------------------------------|
-| `class UserCreated`                             | `class UserCreatedEvent`                            |
-| `class CreatedUserEvent`                        | `class UserCreatedEvent`                            |
-| `class UserEvent` (created and deleted)         | `class UserCreatedEvent` + `class UserDeletedEvent` |
-
-> **Why?** The suffix tells an event apart from the entity and from the listener, and one class per event lets a
-> listener subscribe to exactly what it handles.
+> make something, which would be a misuse of event system. The suffix tells an event apart from the entity and from
+> the listener, and one class per event lets a listener subscribe to exactly what it handles. The dispatcher finds
+> listeners by class, so a string name is a second name that can drift from the first.
 
 ### Event subscriber naming
 <!-- rule: MN6 -->
