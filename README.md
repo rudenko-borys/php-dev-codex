@@ -1564,6 +1564,18 @@ constructor call in parentheses, and always keep the constructor's own parenthes
 > **Why?** Since PHP 8.4 the wrapping parentheses are noise, and the constructor parentheses keep `new Foo()` visually
 > distinct from a constant or class reference.
 
+### Mark overriding methods
+<!-- rule: CM13 -->
+
+Add `#[\Override]` to every method that overrides a parent method or implements an interface method.
+
+| ❌ Wrong:                                  | ✅ Right:                                               |
+|-------------------------------------------|--------------------------------------------------------|
+| `public function supports(...): bool` in a voter | `#[\Override]` above `public function supports(...): bool` |
+
+> **Why?** When the parent method is renamed or removed, PHP stops with an error instead of leaving a method that
+> nothing calls. The attribute also shows a reader that the signature is not the class's own to change.
+
 ## Enums
 
 ### Use backed enums for persisted values
@@ -1980,18 +1992,6 @@ consumer.
 
 > **Why?** Dead code is read, searched, refactored, and tested like live code, but delivers nothing. Version control
 > keeps it if it is ever needed again.
-
-### Mark overriding methods
-<!-- rule: CM13 -->
-
-Add `#[\Override]` to every method that overrides a parent method or implements an interface method.
-
-| ❌ Wrong:                                  | ✅ Right:                                               |
-|-------------------------------------------|--------------------------------------------------------|
-| `public function supports(...): bool` in a voter | `#[\Override]` above `public function supports(...): bool` |
-
-> **Why?** When the parent method is renamed or removed, PHP stops with an error instead of leaving a method that
-> nothing calls. The attribute also shows a reader that the signature is not the class's own to change.
 
 ---
 
