@@ -223,7 +223,7 @@ final readonly class CatalogService implements CatalogServiceInterface
 ```
 
 > **Why?** One small entry point is a contract the owning module can keep stable while it changes everything behind it.
-> This is the [composite service](../architecture.md#composite-service) of the codex, used as the module's public API.
+> This is the [composite service](../core/architecture.md#composite-service) of the codex, used as the module's public API.
 > No source sets a size for a module's API: it grows with real use cases and splits into focused contracts, never into
 > [one giant facade with fifty unrelated methods](https://wendelladriel.com/blog/modular-monoliths-creating-real-boundaries-before-reaching-for-microservices).
 > The ten comes from the [PHPMD `TooManyPublicMethods`](https://phpmd.org/rules/codesize.html) default, which marks a

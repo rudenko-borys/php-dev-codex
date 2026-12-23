@@ -1,6 +1,6 @@
 # Naming
 
-Part of the [PHP developer codex](../README.md); the [index](../README.md#rules) lists every rule.
+Part of the [PHP developer codex](../../README.md); the [index](../../README.md#rules) lists every rule.
 
 ## General naming
 
@@ -140,8 +140,8 @@ Use nouns for class names, following the kind of class:
 | `class ProductHelper` | `class ProductPriceCalculator` |
 
 **Exception:** console commands and Messenger messages are verb phrases (`PullTemplatesImportCommand`,
-`SendInvoiceMessage`), see [Console command naming](symfony/naming.md#console-command-naming) and
-[Message handler naming](symfony/naming.md#message-handler-naming).
+`SendInvoiceMessage`), see [Console command naming](../symfony/naming.md#console-command-naming) and
+[Message handler naming](../symfony/naming.md#message-handler-naming).
 
 > **Why?** A noun names the thing, and the `er` suffix communicates the job a service performs at a glance. Vague
 > suffixes like `Helper`, `Util`, or `Logic` hide what the class does.

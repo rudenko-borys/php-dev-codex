@@ -1,6 +1,6 @@
 # Variables, parameters, and strings
 
-Part of the [PHP developer codex](../README.md); the [index](../README.md#rules) lists every rule.
+Part of the [PHP developer codex](../../README.md); the [index](../../README.md#rules) lists every rule.
 
 ## Variables and parameters
 

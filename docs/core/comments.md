@@ -1,6 +1,6 @@
 # Comments
 
-Part of the [PHP developer codex](../README.md); the [index](../README.md#rules) lists every rule.
+Part of the [PHP developer codex](../../README.md); the [index](../../README.md#rules) lists every rule.
 
 ## Comments
 

@@ -265,7 +265,7 @@ Always start a query with `Model::query()`; inside a repository start from `$thi
 model has. An update that must not write `updated_at` runs inside `Model::withoutTimestamps(fn () => ...)`, which keeps
 the model's table, connection, and casts.
 
-A repository only reads ([fetch-only repository](../architecture.md#fetch-only-repository)). Its base class is the
+A repository only reads ([fetch-only repository](../core/architecture.md#fetch-only-repository)). Its base class is the
 application's own, never a third-party repository package. A manager writes one row through the model
 (`Product::query()->create()`, `$product->fill($data)->save()`, `$product->delete()`) and many rows through one statement
 (`ProductTag::query()->where('product_id', $id)->delete()`). A write is the only query a manager builds; every read is a

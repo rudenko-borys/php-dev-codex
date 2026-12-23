@@ -341,7 +341,7 @@ $countIn = static function (string $folder) use ($ruleCounts): int {
 printf(
     'OK: %d rules (%d core, %d Symfony, %d Laravel), all present in %d agent rule file(s); links checked in %d file(s).%s',
     array_sum($ruleCounts),
-    $countIn('docs'),
+    $countIn('docs/core'),
     $countIn('docs/symfony'),
     $countIn('docs/laravel'),
     count($ruleFiles),

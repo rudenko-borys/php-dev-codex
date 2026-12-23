@@ -3,14 +3,14 @@
 This repository is a coding style guide, not an application. Three deliverables must stay in sync:
 
 - `docs/`: the human codex, one page per topic. Every rule follows `RULE_FORMAT.md` exactly (heading,
-  `<!-- rule: ID -->`, description, optional example, `> **Why?**`). Pages directly in `docs/` are the core, for
+  `<!-- rule: ID -->`, description, optional example, `> **Why?**`). Pages in `docs/core/` are the core, for
   every PHP project; `docs/symfony/` and `docs/laravel/` hold the rules of one framework. `docs/laravel/README.md`
   lists the core rules the Laravel form replaces. Laravel rules are `LV*` (framework) and `MA*` (module architecture).
 - `README.md`: the index, every rule with its ID and a link to its page.
 - `agent/rules/`: the Claude Code version, one line per rule with the same ID, in `core/`, `symfony/` and `laravel/`.
   `agent/README.md` explains the layout and the writing style for agent rules.
 
-`config/` holds the PHP_CodeSniffer and PHPStan configs that `docs/tooling.md` points to; a comment above a sniff names
+`config/` holds the PHP_CodeSniffer and PHPStan configs that `docs/core/tooling.md` points to; a comment above a sniff names
 the rule it checks.
 
 ## Working on rules
