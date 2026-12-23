@@ -13,12 +13,16 @@
 
 A set of opinionated rules and conventions for writing consistent, readable, and maintainable PHP code.
 
-PHP code style extends [PSR-1](https://www.php-fig.org/psr/psr-1) and [PSR-12](https://www.php-fig.org/psr/psr-12),
-so code must also follow these standards to be compatible with this codex.
+PHP code style extends [PSR-1](https://www.php-fig.org/psr/psr-1) and
+[PER Coding Style 3.0](https://www.php-fig.org/per/coding-style/), the successor of PSR-12, so code must also follow
+these standards to be compatible with this codex.
 
 For AI coding agents there is a dedicated version of this codex: see [agent/README.md](agent/README.md). To let
 agents and reviews point at a specific rule, every rule also carries a stable ID in an invisible comment under its
 heading (`<!-- rule: XX -->`). [RULE_FORMAT](RULE_FORMAT.md) describes how to write a rule.
+
+Laravel projects add the [Laravel codex](LARAVEL.md): framework rules and module architecture, with a table of the
+rules it replaces here.
 
 ---
 
@@ -47,6 +51,8 @@ heading (`<!-- rule: XX -->`). [RULE_FORMAT](RULE_FORMAT.md) describes how to wr
     * [Avoid output arguments](#avoid-output-arguments)
     * [Use null-safe operators](#use-null-safe-operators)
     * [Use array search functions](#use-array-search-functions)
+    * [Pipe chains of nested calls](#pipe-chains-of-nested-calls)
+    * [Mark secret parameters as sensitive](#mark-secret-parameters-as-sensitive)
 - [Strings and formatting](#strings-and-formatting)
     * [Use quotes properly](#use-quotes-properly)
     * [Prefer sprintf for string concatenation](#prefer-sprintf-for-string-concatenation)
@@ -63,6 +69,7 @@ heading (`<!-- rule: XX -->`). [RULE_FORMAT](RULE_FORMAT.md) describes how to wr
     * [Inject the clock](#inject-the-clock)
     * [Use attributes instead of annotations](#use-attributes-instead-of-annotations)
     * [Chain on new without extra parentheses](#chain-on-new-without-extra-parentheses)
+    * [Mark overriding methods](#mark-overriding-methods)
 - [Enums](#enums)
     * [Use backed enums for persisted values](#use-backed-enums-for-persisted-values)
     * [Convert enums at the boundaries](#convert-enums-at-the-boundaries)
@@ -98,7 +105,6 @@ heading (`<!-- rule: XX -->`). [RULE_FORMAT](RULE_FORMAT.md) describes how to wr
     * [Repository method naming](#repository-method-naming)
     * [Filler and provider method naming](#filler-and-provider-method-naming)
     * [Event naming](#event-naming)
-    * [Event class naming](#event-class-naming)
     * [Event subscriber naming](#event-subscriber-naming)
 - [Routing naming](#routing-naming)
     * [Route path naming](#route-path-naming)
@@ -136,6 +142,7 @@ heading (`<!-- rule: XX -->`). [RULE_FORMAT](RULE_FORMAT.md) describes how to wr
     * [Pull request naming](#pull-request-naming)
     * [Use rebase](#use-rebase)
     * [Squash](#squash)
+- [Tooling](#tooling)
 
 ---
 
@@ -235,7 +242,7 @@ Don't perform identity comparisons against `true` or `false` when a variable is 
 **Exception:** when a variable is not strictly `boolean`.
 
 ```php
-return strpos($haystack, $needle) === false;
+return preg_match($pattern, $value) === 1;
 ```
 
 > **Why?** To reduce complexity.
@@ -262,7 +269,7 @@ Apply this even when the variable can only ever hold one of the conflated values
 ### Avoid mixed and untyped arrays
 <!-- rule: TC6 -->
 
-Declare a precise type for every parameter, property, and return value. Never use `mixed`. Use `never` as the
+Declare a precise type for every parameter, property, class constant, and return value. Never use `mixed`. Use `never` as the
 return type of a method that always throws. A bare `array` is not a precise type either: give it an element type in
 PHPDoc, see [Document array element types with PHPDoc](#document-array-element-types-with-phpdoc).
 
@@ -270,9 +277,12 @@ PHPDoc, see [Document array element types with PHPDoc](#document-array-element-t
 |------------------------------------|---------------------------------------------------------|
 | `function handle(mixed $payload)`  | `function handle(OrderModel $payload)`                  |
 | `function fail(string $message): void` | `function fail(string $message): never`             |
+| `private const GRAMS_IN_KILOGRAM = 1000;` | `private const int GRAMS_IN_KILOGRAM = 1000;`    |
 
 **Exception:** `mixed` in a generic boundary that really accepts anything (a serializer, a cache adapter), documented
-with a PHPDoc that narrows it where possible.
+with a PHPDoc that narrows it where possible. The same holds for a signature the framework dictates
+(`ValidationRule::validate(string $attribute, mixed $value, Closure $fail)`), a generic callback documented with
+`@template`, and raw external input (a queue payload, a decoded response) before it is validated or narrowed.
 
 > **Why?** Static analysis can only verify what is declared. `mixed` turns every consumer into a guess and hides
 > type errors until runtime.
@@ -476,7 +486,8 @@ Keep every `if` short and flat. Apply these in order:
   the `if`.
 - Invert heavy blocks: when the `if` body is longer than its `else`, reverse the condition so the long path is the
   top-level code.
-- Never nest `if` deeper than two levels; extract a method instead.
+- Never nest deeper than two levels; extract a method instead. A loop counts as a level: a `foreach` in a `foreach`
+  with an `if` inside is three.
 
 <table>
     <thead>
@@ -777,7 +788,9 @@ $this->createUser(
     </tbody>
 </table>
 
-**Exception:** variadic parameters (`sprintf`, `max`, `array_merge`) cannot be named; pass them positionally.
+**Exception:** variadic parameters (`sprintf`, `max`, `array_merge`) cannot be named; pass them positionally. A boolean
+that is the value a query builder condition compares with (`->where('is_active', true)`) also stays positional: naming
+it would give `operator: true`.
 
 > **Why?** Named arguments document the meaning of each value at the call site, especially for booleans and long
 > argument lists.
@@ -1045,9 +1058,84 @@ $first = array_first($rows);
 </table>
 
 Use `in_array($needle, $haystack, strict: true)` for a plain membership test; `array_any` is for a predicate.
+`array_first()` and `array_last()` return `null` for an empty array where `reset()` and `end()` returned `false`:
+update a check that compared the result with `false`.
 
 > **Why?** The function name states the intent (find one, check any, check all) that a loop with a `break` forces the
 > reader to reconstruct, and there is no loop variable or flag left behind.
+
+### Pipe chains of nested calls
+<!-- rule: VP10 -->
+
+Use the pipe operator `|>` when three or more calls are nested and every step takes the previous result as its only
+argument: write each step as a first-class callable on its own line. Never wrap a step in a closure only to make it fit
+the pipe, and never pipe two calls.
+
+<table>
+    <thead>
+        <tr>
+            <th>❌ Wrong</th>
+            <th>✅ Right</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+<td>
+
+```php
+$slug = rawurlencode(mb_strtolower(mb_trim($title)));
+```
+
+</td>
+<td>
+
+```php
+$slug = $title
+    |> mb_trim(...)
+    |> mb_strtolower(...)
+    |> rawurlencode(...);
+```
+
+</td>
+        </tr>
+        <tr>
+<td>
+
+```php
+$path = $value
+    |> mb_trim(...)
+    |> mb_strtolower(...)
+    |> (static fn(string $path): string => mb_rtrim($path, '/'));
+```
+
+</td>
+<td>
+
+```php
+$path = mb_rtrim(mb_strtolower(mb_trim($value)), '/');
+```
+
+</td>
+        </tr>
+    </tbody>
+</table>
+
+**Exception:** a chain where a step needs a second argument stays nested, as in the second row.
+
+> **Why?** A pipe reads top to bottom in the order the calls run, while nested calls read inside out. A closure wrapper
+> adds more noise than the nesting it removes, and an IDE conversion can silently swap a step for another callable.
+
+### Mark secret parameters as sensitive
+<!-- rule: VP11 -->
+
+Always add `#[SensitiveParameter]` to a parameter that carries a password, token, API key, or other secret.
+
+| ❌ Wrong: | ✅ Right: |
+|---|---|
+| `public function login(string $email, string $password): Session` | `public function login(string $email, #[SensitiveParameter] string $password): Session` |
+
+> **Why?** A stack trace prints the arguments of every frame, so an exception thrown below the call writes the secret to
+> the log and the error tracker. With the attribute PHP prints a `SensitiveParameterValue` object instead.
 
 ## Strings and formatting
 
@@ -1299,10 +1387,29 @@ final readonly class Coordinates
 **Exception:** when a class requires internal state mutation (e.g., for memoization, caching, or tracking internal
 lifecycle changes), and Models (DTOs) whose properties are filled from outside after construction (see
 [Model without defaults](#model-without-defaults)): a `readonly` property can only be initialised from inside its
-class, so such models stay non-readonly.
+class, so such models stay non-readonly. Classes the framework mutates after construction (a form request, a
+queued job, a console command) and classes without instance state (only static methods or constants) stay
+non-readonly too: there `readonly` changes nothing or breaks the framework.
 
-When only one property needs internal mutation, keep the rest `readonly` and declare that property with asymmetric
-visibility (`public private(set) int $hits = 0;`) instead of dropping `readonly` from the whole class.
+When only one property needs internal mutation, drop `readonly` from the class, mark every other property `readonly`
+one by one, and declare the mutating one with asymmetric visibility (`public private(set)`). A `readonly` class makes
+every property readonly, so it cannot hold that property.
+
+```php
+final class Counter
+{
+    public private(set) int $hits = 0;
+
+    public function __construct(public readonly string $name)
+    {
+    }
+
+    public function hit(): void
+    {
+        $this->hits++;
+    }
+}
+```
 
 > **Why?** Readonly modifier prevents accidental mutation after initialization and disallows dynamic property creation.
 
@@ -1317,7 +1424,9 @@ entity). Prefer composition and interfaces over inheritance.
 | `class ProductManager`        | `final class ProductManager`          |
 | `readonly class UserService`  | `final readonly class UserService`    |
 
-**Exception:** Doctrine entities (proxies extend them) and classes a framework must subclass.
+**Exception:** classes a framework must subclass, and Doctrine entities while the project generates proxy classes
+(a proxy extends the entity). With native lazy objects (`enableNativeLazyObjects(true)`, Doctrine ORM 3.4+ on
+PHP 8.4+) no proxy class exists, and entities are `final` too.
 
 > **Why?** A class that nobody extends has no hidden subclasses to break when it changes. Removing `final` later is
 > free; adding it later breaks downstream code.
@@ -1454,6 +1563,18 @@ constructor call in parentheses, and always keep the constructor's own parenthes
 > **Why?** Since PHP 8.4 the wrapping parentheses are noise, and the constructor parentheses keep `new Foo()` visually
 > distinct from a constant or class reference.
 
+### Mark overriding methods
+<!-- rule: CM13 -->
+
+Add `#[Override]` to every method that overrides a parent method or implements an interface method.
+
+| ❌ Wrong:                                  | ✅ Right:                                               |
+|-------------------------------------------|--------------------------------------------------------|
+| `public function supports(...): bool` in a voter | `#[Override]` above `public function supports(...): bool` |
+
+> **Why?** When the parent method is renamed or removed, PHP stops with an error instead of leaving a method that
+> nothing calls. The attribute also shows a reader that the signature is not the class's own to change.
+
 ## Enums
 
 ### Use backed enums for persisted values
@@ -1479,14 +1600,15 @@ size matters. In both cases the enum is the single map between the case name and
 
 Let the framework turn raw input into the enum at the entrypoint: an enum-typed property on the request Model
 mapped with `#[MapRequestPayload]` / `#[MapQueryString]`, `EnumType` in forms, `EnumRequirement` in routes (in
-Laravel: enum casts and the `Enum` validation rule). Call `tryFrom()` yourself only where no mapping exists (console
-arguments, third-party payloads) and treat `null` as a validation error. Inside the application pass the enum, never
+Laravel: enum casts and the `Enum` validation rule), an enum-typed `#[Argument]` or `#[Option]` in a console command.
+Call `tryFrom()` yourself only where no mapping exists (a third-party payload) and treat `null` as a validation error. Inside the application pass the enum, never
 its backing value. Match on enums exhaustively, without `default`.
 
 | ❌ Wrong:                                              | ✅ Right:                                                    |
 |-------------------------------------------------------|-------------------------------------------------------------|
 | `$this->service->update($id, $request->get('status'))` | `public StatusEnum $status;` on the request Model, mapped by `#[MapRequestPayload]` |
-| `$this->service->update($id, $input->getArgument('status'))` | `StatusEnum::tryFrom($input->getArgument('status')) ?? throw new InvalidArgumentException(...)` |
+| `$this->service->update($id, $input->getArgument('status'))` | `#[Argument] StatusEnum $status` in the command's `__invoke()` |
+| `$this->service->update($id, $payload['status'])` (vendor webhook) | `StatusEnum::tryFrom($payload['status']) ?? throw new InvalidArgumentException(...)` |
 | `$this->repository->findByStatus($status->value)`     | `$this->repository->findByStatus($status)`                  |
 | `match ($status) { ..., default => '' }`               | `match ($status) { StatusEnum::Active => ..., StatusEnum::Archived => ... }` |
 
@@ -1555,7 +1677,11 @@ try {
     </tbody>
 </table>
 
-**Exception:** only catch the base `Exception` class when it comes from vendor code.
+**Exception:** a base class may be caught in two places only:
+
+- around vendor code that throws the base `Exception` class;
+- at an entry point nothing above will handle (a queued job, a queued listener, an auth callback): `catch (Throwable)`
+  that logs the context and rethrows or fails the job. It never returns a value in place of the error.
 
 > **Why?** Catching specific exceptions makes it clear what error is expected and where it comes from.
 
@@ -1614,7 +1740,9 @@ single call in the `try` body.
 <!-- rule: EX4 -->
 
 Each domain (bundle or domain folder) declares one abstract base exception (`ImportException`) that extends the
-matching SPL exception. Every concrete exception of that domain extends the base.
+matching SPL exception. Every concrete exception of that domain extends the base, and nothing else. Behaviour shared
+across domains (how the exception is rendered as an HTTP error, whether it is reported) comes from a trait or an
+interface, never from a second base class.
 
 ```php
 abstract class ImportException extends RuntimeException
@@ -2036,7 +2164,7 @@ Add the suffix `Trait` to traits, even if the trait name would be an adjective.
 ### Enum naming
 <!-- rule: TN5 -->
 
-Add the suffix `Enum` to enums.
+Add the suffix `Enum` to enums: `ImportTypeEnum`.
 
 > **Why?** To make it clear from the name that it is an enum.
 
@@ -2092,7 +2220,7 @@ class Entity
 
 Use verbs for methods that perform action and/or return something, questions only for methods which return boolean.
 
-Questions must start with `has`, `is`, `can`, `must` - these cannot make any side effect and always return boolean.
+Questions must start with `has`, `is`, `are`, `can`, `must` - these cannot make any side effect and always return boolean.
 
 For entities use `is` or `are` for boolean getters, `get` for other getters, `set` for setters, `add` for adders
 and `remove` for removers.
@@ -2150,14 +2278,15 @@ interface EntityInterface
 ### Repository method naming
 <!-- rule: MN2 -->
 
-Public repository methods must start with `find`, `count`, or `sum` only. A method that returns a single entity must
-be named `findOne`.
+Public repository methods must start with `find`, `count`, `sum`, or `exists` only. A method that returns a single
+entity must be named `findOne`.
 
 | ❌ Wrong:              | ✅ Right:           |
 |-----------------------|--------------------|
 | `getProduct(int $id)` | `findOne(int $id)` |
 | `getActiveProducts()` | `findActive()`     |
 | `getTotalAmount()`    | `sumAmount()`      |
+| `hasOrders(int $id)`  | `existsByCustomer(int $id)` |
 
 > **Why?** A consistent verb set makes it clear that the repository only fetches data and returns nothing else.
 
@@ -2180,69 +2309,32 @@ receives the source (entity, array, response) and returns a new Model; it never 
 ### Event naming
 <!-- rule: MN4 -->
 
-Name events in past-tense verbs, prefixed by resource for which some action happened. Separate the resource and action
-with a dot.
+Name an event class as the resource, a past-tense verb, and the `Event` suffix: `UserCreatedEvent`. One class is one
+event. The class is the only name of the event. Don't give it a name constant and don't pass a name to `dispatch()`.
 
-<table>
-    <thead>
-        <tr>
-            <th>❌ Wrong</th>
-            <th>✅ Right</th>
-        </tr>
-    </thead>
-    <tbody>
-        <tr>
-<td>
-
-```php
-class UserEvent extends Event
-{
-    public const USER_CREATE = 'user_create';
-}
-```
-
-</td>
-<td>
-
-```php
-final class UserCreatedEvent extends Event
-{
-    public const NAME = 'user.created';
-}
-```
-
-</td>
-        </tr>
-    </tbody>
-</table>
-
-An event must have only one name to comply with the Single Responsibility Principle.
+| ❌ Wrong:                                                    | ✅ Right:                                            |
+|-------------------------------------------------------------|-----------------------------------------------------|
+| `class UserCreateEvent`                                     | `class UserCreatedEvent`                            |
+| `class UserCreated`                                         | `class UserCreatedEvent`                            |
+| `class CreatedUserEvent`                                    | `class UserCreatedEvent`                            |
+| `class UserEvent` (created and deleted)                     | `class UserCreatedEvent` + `class UserDeletedEvent` |
+| `public const string NAME = 'user.created';` in the event   | no constant, the class names the event              |
 
 > **Why?** Events should be used only after something happened. Present tense verb would indicate that event should
-> make something, which would be a misuse of event system.
-
-### Event class naming
-<!-- rule: MN5 -->
-
-Use the event name for the event class name and add the `Event` suffix. See example above.
-
-| ❌ Wrong:                                   | ✅ Right:                                       |
-|--------------------------------------------|------------------------------------------------|
-| `class UserCreated` (`'user.created'`)     | `class UserCreatedEvent` (`'user.created'`)    |
-| `class CreatedUserEvent` (`'user.created'`) | `class UserCreatedEvent` (`'user.created'`)   |
-| `class UserEvent` (`'user.created'`, `'user.deleted'`) | `class UserCreatedEvent` + `class UserDeletedEvent` |
-
-> **Why?** Since an event can only have one concrete class, its name must match the `NAME` constant.
+> make something, which would be a misuse of event system. The suffix tells an event apart from the entity and from
+> the listener, and one class per event lets a listener subscribe to exactly what it handles. The dispatcher finds
+> listeners by class, so a string name is a second name that can drift from the first.
 
 ### Event subscriber naming
 <!-- rule: MN6 -->
 
-The subscriber must be named according to the action it will perform with the suffix `Subscriber`.
+Name a subscriber or a listener after the action it performs, with the suffix `Subscriber` or `Listener`. A listener
+is a class of one action marked with `#[AsEventListener]`; use a subscriber when one action reacts to several events.
 
 | ❌ Wrong:                                   | ✅ Right:                                       |
 |--------------------------------------------|------------------------------------------------|
 | `class UserCreatedSubscriber`              | `class SendWelcomeEmailSubscriber`             |
-| `class UserEventListener`                  | `class ResetPasswordSubscriber`                |
+| `class UserEventListener`                  | `class ResetPasswordListener`                  |
 | `class UserSubscriber` (sends email, resets password) | `class SendWelcomeEmailSubscriber` + `class ResetPasswordSubscriber` |
 
 > **Why?** A subscriber can receive many events, but with the same required action, so its name must describe the
@@ -2371,12 +2463,35 @@ An action that does not map to create, read, update, or delete is a `POST` to a 
 Name commands `app:<domain>:<action>` in lowercase with hyphens, where `<domain>` is the bundle or domain folder and
 `<action>` is an imperative verb phrase. The class is `<Action><Domain>Command`.
 
+Write a command as an invokable class: `#[AsCommand]` on the class, the work in `__invoke()`, arguments and options
+as its parameters with `#[Argument]` and `#[Option]`. Don't extend `Command` to override `configure()` and
+`execute()`.
+
+```php
+#[AsCommand(name: 'app:import:pull-templates', description: 'Pull templates from the provider')]
+final readonly class PullTemplatesImportCommand
+{
+    public function __construct(private TemplateImportService $service)
+    {
+    }
+
+    public function __invoke(#[Argument] ProviderEnum $provider, #[Option] bool $dryRun = false): int
+    {
+        $this->service->pull($provider, $dryRun);
+
+        return Command::SUCCESS;
+    }
+}
+```
+
 | ❌ Wrong:                     | ✅ Right:                                                  |
 |------------------------------|-----------------------------------------------------------|
 | `import-templates`           | `app:import:pull-templates` (`PullTemplatesImportCommand`) |
 | `app:ImportTemplates`        | `app:import:pull-templates`                               |
 
-> **Why?** The prefix groups commands by domain in `bin/console list`, and the verb says what running it does.
+> **Why?** The prefix groups commands by domain in `bin/console list`, and the verb says what running it does. An
+> invokable command declares its input once, typed, in the signature, where `configure()` and `getArgument()` name it
+> twice as strings.
 
 ### Message handler naming
 <!-- rule: SN2 -->
@@ -2859,8 +2974,7 @@ final readonly class UserManager
     {
         // ...
 
-        $event = new UserCreatedEvent($user);
-        $this->eventDispatcher->dispatch($event, UserCreatedEvent::NAME);
+        $this->eventDispatcher->dispatch(new UserCreatedEvent($user));
 
         return $user;
     }
@@ -2953,7 +3067,9 @@ final readonly class SamsaraGpsProvider implements GpsProviderInterface
 <!-- rule: AD10 -->
 
 Validate and convert raw input (request bodies, CLI arguments, form data) in the `Presentation` layer, before it
-becomes a Model. Services receive fully typed, already valid models and never re-check basic shape.
+becomes a Model. Services receive fully typed, already valid models and never re-check basic shape. For a response of
+a third-party service the boundary is its client class: it returns a typed object, and a service never inspects the
+raw response array.
 
 | ❌ Wrong:                                                      | ✅ Right:                                                           |
 |---------------------------------------------------------------|--------------------------------------------------------------------|
@@ -2968,11 +3084,13 @@ becomes a Model. Services receive fully typed, already valid models and never re
 
 Never concatenate or interpolate a value into SQL, DQL, or a query builder expression. Use parameter binding
 (`setParameter`, `?` or `:name` placeholders) for every value, including values that come from your own code.
+Bind an enum as the enum in DQL, the ORM query builder, and `findBy()`. A DBAL query (`Connection::executeQuery()`,
+the DBAL query builder) cannot convert an enum: bind `$status->value` there.
 
 | ❌ Wrong:                                                  | ✅ Right:                                                                 |
 |-----------------------------------------------------------|--------------------------------------------------------------------------|
 | `"SELECT * FROM product WHERE id = $id"`                  | `'SELECT * FROM product WHERE id = :id'` + `['id' => $id]`               |
-| `->where(sprintf("p.status = '%s'", $status))`           | `->where('p.status = :status')->setParameter('status', $status->value)`   |
+| `->where(sprintf("p.status = '%s'", $status))`           | `->where('p.status = :status')->setParameter('status', $status)`          |
 
 > **Why?** Binding is the only reliable defence against SQL injection, and it lets the database cache the query plan.
 
@@ -3011,6 +3129,9 @@ applies to tests too). Never name a test after the method alone.
 Write every test in three visible blocks separated by a blank line: set up the inputs, perform exactly one call,
 assert the outcome. Put shared setup in `setUp()` or a builder, not in a helper that also asserts.
 
+**Exception:** a framework test call that declares its expectations before the run stays chained, for example
+Laravel's `$this->artisan(...)->expectsOutput(...)->assertExitCode(0)`.
+
 ```php
 public function testGetThrowsWhenProductIsMissing(): void
 {
@@ -3031,6 +3152,10 @@ public function testGetThrowsWhenProductIsMissing(): void
 
 Each test calls the method under test once and asserts the result of that one call. Don't chain "create, then
 update, then delete" in one test; write three tests.
+
+**Exception:** when the repetition itself is the behaviour under test (idempotency, debounce, a second run that must
+change nothing), the test calls the code twice. State that a builder can produce is still built with the builder, not
+with a first call.
 
 > **Why?** When a multi-step test fails, the name no longer says what broke. One action per test keeps the failure
 > and the name aligned.
@@ -3067,11 +3192,38 @@ Replace with a test double only what crosses a boundary: repositories, HTTP clie
 event dispatcher. Use real instances of models, enums, and pure services. Prefer `createStub()` to
 `createMock()` unless the test is about the interaction itself.
 
+This limits the doubles of a unit test. A functional or API test runs against the real database and replaces only
+what leaves the application: HTTP clients, the clock, the mailer.
+
+**Exception: forcing a failure.** A double of an application class is allowed only when all four hold:
+
+1. the test asserts how the code reacts to a failure (rollback, rethrow, retry), not what the doubled class does;
+2. no real data, database state or faked boundary can make that failure happen;
+3. the double only throws, it never returns substitute data;
+4. a comment above the double says why real data cannot trigger the failure.
+
+A double that returns data, or that stands in for a failure real data could cause (a duplicate row, a missing
+record), is still a violation: build that state in the database instead.
+
+**Exception: a race.** A single-threaded test cannot run the concurrent request that the code guards against (a
+row inserted or removed between two steps). In a test of that guard only, the double may return the state that
+concurrent request would leave, and nothing else; the comment above the double names that request. A double that
+returns any other data is still a violation.
+
+**The logger is no boundary.** Assert the outcome (rows, response, exception), not the log line. Assert the log only
+when the entry is the requirement: a security or audit record (no token in the log, a refused account takeover), the
+only trace of a skipped change or of a failure that returns no error, or a level the operator alerts on. Then assert
+with a spy after the act (Laravel: `Log::spy()` and `shouldHaveReceived()`), not a mock with expectations set up
+front: a mock fails on any other log call, so one added debug line breaks the test.
+
 | ❌ Wrong:                                                | ✅ Right:                                      |
 |---------------------------------------------------------|-----------------------------------------------|
 | `$this->createMock(ProductCreateModel::class)`          | `new ProductCreateModel()` with properties set |
 | `$this->createMock(UserCreatedEvent::class)`            | `new UserCreatedEvent($user)`                 |
 | mock of a pure `PriceCalculator`                        | the real `PriceCalculator`                    |
+| mock of `DomainCreator` returning a fake duplicate      | the duplicate row created in the database      |
+| stub returning `null` with no comment                   | stub returning `null`, commented "the row was deleted by a concurrent request between insert and lookup" |
+| `Log::shouldReceive('info')->once()` beside a DB check  | the DB check alone                             |
 
 > **Why?** A mock of a value or a pure class tests the mock's configuration instead of the code, and breaks on every
 > refactor.
@@ -3089,7 +3241,9 @@ instead of repeating constructor calls or array literals in every test. One buil
 <!-- rule: TS8 -->
 
 Choose values that say why they were chosen: `'user@example.com'`, `'expired-token'`, `self::MISSING_PRODUCT_ID`.
-Never copy production records, real names, or real identifiers into tests.
+Never copy production records, real names, or real identifiers into tests. Real means yours or a third party's:
+project, team and customer names, live domains, mailboxes. Invent the names and use reserved domains (`*.test`,
+`*.example`).
 
 | ❌ Wrong:                               | ✅ Right:                                  |
 |----------------------------------------|-------------------------------------------|
@@ -3154,7 +3308,7 @@ Your commit subject should be able to end the phrase "If applied, this commit wi
 ### Pull request naming
 <!-- rule: GT3 -->
 
-1. Use issue ID and name
+1. Use issue ID and name: `<KEY> <Short imperative summary>`
 2. Replace long and obscure names with short and descriptive summary
 3. Must be capitalized and written in imperative present tense
 4. Open the PR as a **draft** while it is not ready for review; never use a `WIP:` title prefix
@@ -3184,5 +3338,28 @@ Use the squash option to merge a PR when there is more than one commit. Delete b
 
 > **Why?** This significantly reduces the number of commits in the target branch, which in turn allows you to move
 > through the history of the branch faster.
+
+---
+
+## Tooling
+
+A rule that a tool can check is checked by the tool in the project's quality gate; review covers what is left. The
+[`config/`](config) folder holds ready configs: copy them to the project root and edit the paths.
+
+| Tool | Config | Checks |
+|---|---|---|
+| [PHP_CodeSniffer](https://github.com/PHPCSStandards/PHP_CodeSniffer) with [Slevomat Coding Standard](https://github.com/slevomat/coding-standard) | [`config/phpcs.xml.dist`](config/phpcs.xml.dist) | [Enable strict typing](#enable-strict-typing), [Comparison order](#comparison-order), native types and typed constants of [Avoid mixed and untyped arrays](#avoid-mixed-and-untyped-arrays), [Avoid assignments in conditions](#avoid-assignments-in-conditions), [Avoid unnecessary variables](#avoid-unnecessary-variables), [Use null-safe operators](#use-null-safe-operators), [Add trailing comma](#add-trailing-comma), [Use constructor property promotion](#use-constructor-property-promotion), [Eliminate redundant PHPDoc](#eliminate-redundant-phpdoc), [Abstract class naming](#abstract-class-naming), [Trait naming](#trait-naming), [Constant and enum case naming](#constant-and-enum-case-naming) |
+| [PHPStan](https://phpstan.org) with [strict rules](https://github.com/phpstan/phpstan-strict-rules) | [`config/phpstan.neon.dist`](config/phpstan.neon.dist) | [Pass static analysis](#pass-static-analysis), [Use strict comparison operators](#use-strict-comparison-operators), [Check things explicitly](#check-things-explicitly), [Mark overriding methods](#mark-overriding-methods) |
+| `php bin/check-sync.php` | this repository only | the codex and its agent version say the same thing |
+
+A comment above each sniff in `phpcs.xml.dist` names the rule it checks. `phpcbf` fixes most of them, typed constants
+included. A project on PHP-CS-Fixer with the `@Symfony` set must switch `yoda_style` off, or the fixer rewrites
+`$value === null` against [Comparison order](#comparison-order):
+
+```php
+'yoda_style' => ['equal' => false, 'identical' => false, 'less_and_greater' => false],
+```
+
+A Laravel project uses the tools listed in the [Laravel codex](LARAVEL.md#tooling).
 
 [^1]:_Model_ - aka DTO, used for moving data, that enters the application, around functionality.

@@ -12,10 +12,13 @@ matching paths.
 | `rules/naming.md` | General, type, method, event naming | every session |
 | `rules/architecture.md` | Layers, directory tree, models, repositories, services, DI | every session |
 | `rules/git.md` | Branch, commit, PR conventions | every session |
-| `rules/presentation.md` | Routes, commands, handlers, boundary validation | when editing `Presentation/`, controllers, commands |
+| `rules/routing.md` | Route paths, HTTP methods and status codes (`RN*`) | when editing controllers and route files, Symfony and Laravel |
+| `rules/presentation.md` | Symfony commands, handlers, boundary validation | when editing `Presentation/`, controllers, commands; Symfony projects only |
 | `rules/tests.md` | Test structure, naming, doubles, fixtures | when editing `tests/` |
+| `rules/laravel.md` | Laravel framework rules (`LV*`), agent version of `LARAVEL.md` | every session, Laravel projects only |
+| `rules/modules.md` | Laravel module architecture (`MA*`), agent version of `LARAVEL.md` | every session, Laravel projects only |
 
-Always-on files total about 140 lines; the docs recommend keeping `CLAUDE.md` under 200 lines and moving
+Always-on files total about 140 lines (about 240 with the two Laravel files); the docs recommend keeping `CLAUDE.md` under 200 lines and moving
 everything else into `.claude/rules/`, which is what this layout does.
 
 ## Install into a project
@@ -27,6 +30,10 @@ PROJECT=/path/to/your-project
 mkdir -p "$PROJECT/.claude/rules"
 cp "$CODEX"/agent/rules/*.md            "$PROJECT/.claude/rules/"
 ```
+
+In a project that is not Laravel, delete `laravel.md` and `modules.md` after copying. In a Laravel project keep them
+and delete `presentation.md`: its paths and naming rules are for Symfony, and `laravel.md` covers the same ground.
+`routing.md` stays in both: `laravel.md` cites its rules (RN2, RN4).
 
 Then add a pointer to the project's own `CLAUDE.md` so the rules are applied and cited:
 
@@ -51,7 +58,7 @@ symlink (`.claude/rules/project.md`).
 
 ## Adjust per project
 
-- `rules/presentation.md` and `rules/tests.md`: edit the `paths:` globs if the project layout differs.
+- `rules/routing.md`, `rules/presentation.md` and `rules/tests.md`: edit the `paths:` globs if the project layout differs.
 - PHPStan level: the rules say "project level, `max` for new projects"; set the real one in `phpstan.neon` and run
   it in the project's quality gate (CI, pre-commit, or your agent framework's gates).
 - `rules/git.md`: skip it when the project already has a git workflow (a skill, `CONTRIBUTING.md`, or an agent
@@ -74,10 +81,13 @@ symlink (`.claude/rules/project.md`).
 
 ## Keep in sync
 
-The README is the source of truth. After changing a rule there, change the matching line here and run:
+`README.md` and `LARAVEL.md` are the source of truth. After changing a rule there, change the matching line here and
+run:
 
 ```bash
 php bin/check-sync.php
 ```
 
-It fails when an ID exists on one side only, appears twice, or the README table of contents is stale.
+It fails when an ID exists on one side only, appears twice, or a table of contents is stale. It also fails when the two
+sides name different code: an identifier in backticks in an agent line that its rule never mentions, or a call,
+attribute or member named in a rule's text that its agent line lacks.
