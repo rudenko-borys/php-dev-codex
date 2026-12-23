@@ -1567,11 +1567,11 @@ constructor call in parentheses, and always keep the constructor's own parenthes
 ### Mark overriding methods
 <!-- rule: CM13 -->
 
-Add `#[\Override]` to every method that overrides a parent method or implements an interface method.
+Add `#[Override]` to every method that overrides a parent method or implements an interface method.
 
 | ❌ Wrong:                                  | ✅ Right:                                               |
 |-------------------------------------------|--------------------------------------------------------|
-| `public function supports(...): bool` in a voter | `#[\Override]` above `public function supports(...): bool` |
+| `public function supports(...): bool` in a voter | `#[Override]` above `public function supports(...): bool` |
 
 > **Why?** When the parent method is renamed or removed, PHP stops with an error instead of leaving a method that
 > nothing calls. The attribute also shows a reader that the signature is not the class's own to change.
@@ -1678,11 +1678,11 @@ try {
     </tbody>
 </table>
 
-**Exception:** only catch the base `Exception` class when it comes from vendor code.
+**Exception:** a base class may be caught in two places only:
 
-**Exception:** at an entry point nothing above will handle (a queued job, a queued listener, an auth callback),
-`catch (Throwable)` is allowed when it logs the context and rethrows or fails the job. It never returns a value in
-place of the error.
+- around vendor code that throws the base `Exception` class;
+- at an entry point nothing above will handle (a queued job, a queued listener, an auth callback): `catch (Throwable)`
+  that logs the context and rethrows or fails the job. It never returns a value in place of the error.
 
 > **Why?** Catching specific exceptions makes it clear what error is expected and where it comes from.
 

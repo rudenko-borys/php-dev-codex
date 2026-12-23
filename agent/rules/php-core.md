@@ -53,7 +53,7 @@ Stack: PHP 8.5, Symfony 7.4 LTS, PHPUnit 13, PHPStan 2. Use current syntax where
 - **CM9 Inject the clock**: never `new DateTimeImmutable()`, `time()`, `date()` in services; inject `Psr\Clock\ClockInterface` and use `$this->clock->now()`. Exception: timestamps set inside Doctrine lifecycle callbacks in the entity (`#[ORM\PrePersist]`), display-only console output. A `createdAt` set on a model in a service uses the clock.
 - **CM10 Use attributes instead of annotations**: `#[Route]`, `#[ORM\Column]`, `#[Assert\NotBlank]`; never `@Route` / `@ORM` docblocks.
 - **CM12 Chain on new without extra parentheses**: call straight on the new object, `new Foo()->bar()`: `new ArrayObject($items)->count()`, never `(new ArrayObject($items))->count()`; always keep the constructor `()`.
-- **CM13 Mark overriding methods**: `#[\Override]` on every method that overrides a parent method or implements an interface method.
+- **CM13 Mark overriding methods**: `#[Override]` (imported with `use Override;`) on every method that overrides a parent method or implements an interface method.
 
 ## Enums
 
