@@ -1,6 +1,6 @@
 # Laravel codex: module architecture
 
-Copy into a Laravel project only. Always loaded. IDs match `LARAVEL.md` of the codex. Applies when the application
+Copy into a Laravel project only. Always loaded. IDs match `docs/laravel/modules.md` of the codex. Applies when the application
 has `app/Modules/`. These rules replace AD1 and AD2 (layers and directory tree), give AD6 its Laravel form (MA8), and
 replace AD7 between modules: a call that needs an answer goes to the module service, a reaction goes through an event.
 MA7 replaces the interface-per-dependency part of AD8, and LV9 the single throwing `Manager::get()` of AD5. In AD3, AD4

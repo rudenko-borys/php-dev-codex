@@ -4,24 +4,53 @@
 declare(strict_types=1);
 
 /**
- * Verifies that the human documents (README.md, LARAVEL.md) and agent/rules/*.md describe the same set of rules.
+ * Verifies that the human pages (docs/**.md), their index in README.md and the agent rules (agent/rules/**.md)
+ * describe the same set of rules.
  *
  * Checks:
- *  1. every `### ` heading in a rule section of a document is followed by `<!-- rule: ID -->`
- *  2. rule IDs are unique across the documents
- *  3. each table of contents lists exactly the sections and headings that exist, with correct anchors
- *  4. every rule ID of a document is defined exactly once across agent/rules/*.md (`- **ID Heading**`)
- *  5. every ID defined in agent/rules/*.md exists in a document
+ *  1. every `### ` heading in a rule section of a page is followed by `<!-- rule: ID -->`
+ *  2. rule IDs are unique across the pages
+ *  3. the index in README.md lists exactly the sections and rules that exist, with their IDs and correct links
+ *  4. every rule ID of a page is defined exactly once across agent/rules/**.md (`- **ID Heading**`)
+ *  5. every ID defined in agent/rules/**.md exists in a page
  *  6. a rule and its agent line name the same code: an identifier in backticks in the agent line appears somewhere in
  *     the rule, and a call, attribute or member named in the rule's text (not in its examples or its "Why?") appears
  *     in the agent line
+ *  7. every relative link in a Markdown file of this repository points at a file that exists and, when it has an
+ *     anchor, at a heading of that file
  *
  * Usage: php bin/check-sync.php   (exit code 1 on any problem)
  */
 
 $root = dirname(__DIR__);
-$documents = ['README.md', 'LARAVEL.md'];
 $rulesDir = $root . '/agent/rules';
+
+/**
+ * Markdown files below a directory, as paths relative to the repository root.
+ *
+ * @return list<string>
+ */
+$markdownFiles = static function (string $directory) use ($root): array {
+    $files = [];
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($root . '/' . $directory, FilesystemIterator::SKIP_DOTS),
+    );
+
+    foreach ($iterator as $file) {
+        if ($file instanceof SplFileInfo && $file->getExtension() === 'md') {
+            $files[] = substr($file->getPathname(), strlen($root) + 1);
+        }
+    }
+    sort($files);
+
+    return $files;
+};
+
+$documents = $markdownFiles('docs');
+/** Sections of a page that hold no rules. */
+$plainSections = ['About', 'Pages', 'Sources'];
+/** @var list<string> $expectedIndex index lines README.md must hold */
+$expectedIndex = [];
 
 $errors = [];
 
@@ -90,16 +119,15 @@ foreach ($documents as $document) {
     $lines = explode("\n", $content);
     $ruleCounts[$document] = 0;
 
-    /** @var list<array{string, list<string>}> $sections [section, headings] */
+    /** @var list<array{string, list<array{string, string}>}> $sections [section, [ID, heading]] */
     $sections = [];
     $inRuleSection = false;
 
     foreach ($lines as $index => $line) {
         if (preg_match('/^## (.+)$/', $line, $match) === 1) {
             $section = trim($match[1]);
-            $inRuleSection = !in_array($section, ['About', 'Table of contents', 'Tooling', 'Sources'], true);
-            // "Tooling" and "Sources" hold no rules but are listed in the table of contents.
-            if ($inRuleSection || in_array($section, ['Tooling', 'Sources'], true)) {
+            $inRuleSection = !in_array($section, $plainSections, true);
+            if ($inRuleSection) {
                 $sections[] = [$section, []];
             }
 
@@ -111,7 +139,6 @@ foreach ($documents as $document) {
         }
 
         $heading = trim($match[1]);
-        $sections[count($sections) - 1][1][] = $heading;
 
         $next = $lines[$index + 1] ?? '';
         if (preg_match('/^<!-- rule: ([A-Z]{2}\d+) -->$/', $next, $idMatch) !== 1) {
@@ -128,6 +155,7 @@ foreach ($documents as $document) {
         }
 
         $readmeRules[$id] = $heading;
+        $sections[count($sections) - 1][1][] = [$id, $heading];
         $ruleCounts[$document]++;
     }
 
@@ -147,26 +175,29 @@ foreach ($documents as $document) {
         $ruleTexts[$idMatch[1]] ??= [$document, $rule, implode("\n", $textLines)];
     }
 
-    $expectedToc = [];
-    foreach ($sections as [$section, $headings]) {
-        $expectedToc[] = sprintf('- [%s](#%s)', $section, $slug($section));
-        foreach ($headings as $heading) {
-            $expectedToc[] = sprintf('    * [%s](#%s)', $heading, $slug($heading));
+    foreach ($sections as [$section, $rules]) {
+        $expectedIndex[] = sprintf('- [%s](%s#%s)', $section, $document, $slug($section));
+        foreach ($rules as [$id, $heading]) {
+            $expectedIndex[] = sprintf('    * `%s` [%s](%s#%s)', $id, $heading, $document, $slug($heading));
         }
     }
+}
 
-    if (preg_match('/## Table of contents\n\n(.*?)\n\n---/s', $content, $tocMatch) !== 1) {
-        $errors[] = sprintf('%s: table of contents block not found.', $document);
+// --- index in README.md --------------------------------------------------------------------------------------------
 
-        continue;
+$readme = file_get_contents($root . '/README.md');
+if ($readme === false || preg_match('/^## Rules\n(.*?)(?=^## |\z)/ms', $readme, $indexMatch) !== 1) {
+    $errors[] = 'README.md: the "## Rules" index was not found.';
+} else {
+    $actualIndex = array_values(array_filter(
+        explode("\n", $indexMatch[1]),
+        static fn(string $line): bool => preg_match('/^(- \[|    \* )/', $line) === 1,
+    ));
+    foreach (array_diff($expectedIndex, $actualIndex) as $missing) {
+        $errors[] = sprintf('README.md: the index is missing "%s".', trim($missing));
     }
-
-    $actualToc = explode("\n", $tocMatch[1]);
-    foreach (array_diff($expectedToc, $actualToc) as $missing) {
-        $errors[] = sprintf('%s: table of contents is missing "%s".', $document, trim($missing));
-    }
-    foreach (array_diff($actualToc, $expectedToc) as $stale) {
-        $errors[] = sprintf('%s: table of contents has stale entry "%s".', $document, trim($stale));
+    foreach (array_diff($actualIndex, $expectedIndex) as $stale) {
+        $errors[] = sprintf('README.md: the index has stale entry "%s".', trim($stale));
     }
 }
 
@@ -174,7 +205,7 @@ foreach ($documents as $document) {
 
 /** @var array<string, list<string>> $agentRules ID => files */
 $agentRules = [];
-$ruleFiles = glob($rulesDir . '/*.md') ?: [];
+$ruleFiles = array_map(static fn(string $file): string => $root . '/' . $file, $markdownFiles('agent/rules'));
 
 foreach ($ruleFiles as $file) {
     $content = file_get_contents($file);
@@ -188,7 +219,7 @@ foreach ($ruleFiles as $file) {
     foreach (explode("\n", $content) as $line) {
         if (preg_match('/^\s*- \*\*([A-Z]{2}\d+) /', $line, $match) === 1) {
             $currentId = $match[1];
-            $agentRules[$currentId][] = basename($file);
+            $agentRules[$currentId][] = substr($file, strlen($rulesDir) + 1);
             $agentTexts[$currentId] = $line;
 
             continue;
@@ -216,7 +247,7 @@ foreach ($readmeRules as $id => $heading) {
 
 foreach ($agentRules as $id => $files) {
     if (!isset($readmeRules[$id])) {
-        $errors[] = sprintf('agent/rules/%s: "%s" does not exist in README.md or LARAVEL.md.', $files[0], $id);
+        $errors[] = sprintf('agent/rules/%s: "%s" does not exist in docs/.', $files[0], $id);
     }
 }
 
@@ -241,6 +272,50 @@ foreach ($ruleTexts as $id => [$document, $rule, $text]) {
     }
 }
 
+// --- links ---------------------------------------------------------------------------------------------------------
+
+/** @var array<string, list<string>> $anchors file => anchors of its headings */
+$anchors = [];
+$anchorsOf = static function (string $file) use (&$anchors, $root, $slug): array {
+    if (!isset($anchors[$file])) {
+        $anchors[$file] = [];
+        $text = preg_replace('/```.*?```/s', '', (string)file_get_contents($root . '/' . $file)) ?? '';
+        preg_match_all('/^#{1,6} (.+)$/m', $text, $headings);
+        foreach ($headings[1] as $heading) {
+            $anchors[$file][] = $slug(trim($heading));
+        }
+    }
+
+    return $anchors[$file];
+};
+
+$linkedFiles = [...$documents, ...$markdownFiles('agent'), 'README.md', 'RULE_FORMAT.md', 'CLAUDE.md'];
+foreach ($linkedFiles as $file) {
+    // Code blocks and inline code hold sample links, not links of the page.
+    $text = preg_replace(['/```.*?```/s', '/`[^`\n]+`/'], '', (string)file_get_contents($root . '/' . $file)) ?? '';
+    preg_match_all('/\]\(([^)\s]+)\)/', $text, $links);
+
+    foreach (array_unique($links[1]) as $link) {
+        if (preg_match('/^[a-z][a-z0-9+.-]*:/i', $link) === 1) {
+            continue;
+        }
+
+        [$path, $anchor] = array_pad(explode('#', $link, 2), 2, '');
+        $target = $path === '' ? $file : dirname($file) . '/' . $path;
+        $resolved = realpath($root . '/' . $target);
+        if ($resolved === false || !str_starts_with($resolved, $root)) {
+            $errors[] = sprintf('%s: link "%s" points at a file that does not exist.', $file, $link);
+
+            continue;
+        }
+
+        $targetFile = ltrim(substr($resolved, strlen($root)), '/');
+        if ($anchor !== '' && is_file($resolved) && !in_array($anchor, $anchorsOf($targetFile), true)) {
+            $errors[] = sprintf('%s: link "%s" names a heading that "%s" does not have.', $file, $link, $targetFile);
+        }
+    }
+}
+
 // --- report --------------------------------------------------------------------------------------------------------
 
 if ($errors !== []) {
@@ -251,10 +326,25 @@ if ($errors !== []) {
     exit(1);
 }
 
+/** Rules of the pages directly in a folder. */
+$countIn = static function (string $folder) use ($ruleCounts): int {
+    $count = 0;
+    foreach ($ruleCounts as $document => $rules) {
+        if (dirname($document) === $folder) {
+            $count += $rules;
+        }
+    }
+
+    return $count;
+};
+
 printf(
-    'OK: %d rules in README.md and %d in LARAVEL.md, all present in %d agent rule file(s).%s',
-    $ruleCounts['README.md'],
-    $ruleCounts['LARAVEL.md'],
+    'OK: %d rules (%d core, %d Symfony, %d Laravel), all present in %d agent rule file(s); links checked in %d file(s).%s',
+    array_sum($ruleCounts),
+    $countIn('docs'),
+    $countIn('docs/symfony'),
+    $countIn('docs/laravel'),
     count($ruleFiles),
+    count($linkedFiles),
     PHP_EOL,
 );
