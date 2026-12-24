@@ -19,10 +19,19 @@ declare(strict_types=1);
  *  7. every relative link in a Markdown file of this repository points at a file that exists and, when it has an
  *     anchor, at a heading of that file
  *
- * Usage: php bin/check-sync.php   (exit code 1 on any problem)
+ * A codex is a folder with README.md, docs/ and agent/rules/. The PHP codex is the repository root; another codex
+ * sits in a subfolder and is checked by naming it.
+ *
+ * Usage: php bin/check-sync.php [folder]   (exit code 1 on any problem), for example `php bin/check-sync.php python`
  */
 
-$root = dirname(__DIR__);
+$repository = dirname(__DIR__);
+$folder = trim($argv[1] ?? '', '/');
+$root = $folder === '' ? $repository : $repository . '/' . $folder;
+if (!is_dir($root . '/docs')) {
+    fwrite(STDERR, sprintf('"%s" has no docs/ folder.%s', $root, PHP_EOL));
+    exit(1);
+}
 $rulesDir = $root . '/agent/rules';
 
 /**
@@ -276,10 +285,10 @@ foreach ($ruleTexts as $id => [$document, $rule, $text]) {
 
 /** @var array<string, list<string>> $anchors file => anchors of its headings */
 $anchors = [];
-$anchorsOf = static function (string $file) use (&$anchors, $root, $slug): array {
+$anchorsOf = static function (string $file) use (&$anchors, $slug): array {
     if (!isset($anchors[$file])) {
         $anchors[$file] = [];
-        $text = preg_replace('/```.*?```/s', '', (string)file_get_contents($root . '/' . $file)) ?? '';
+        $text = preg_replace('/```.*?```/s', '', (string)file_get_contents($file)) ?? '';
         preg_match_all('/^#{1,6} (.+)$/m', $text, $headings);
         foreach ($headings[1] as $heading) {
             $anchors[$file][] = $slug(trim($heading));
@@ -289,7 +298,10 @@ $anchorsOf = static function (string $file) use (&$anchors, $root, $slug): array
     return $anchors[$file];
 };
 
-$linkedFiles = [...$documents, ...$markdownFiles('agent'), 'README.md', 'RULE_FORMAT.md', 'CLAUDE.md'];
+$linkedFiles = array_values(array_filter(
+    [...$documents, ...$markdownFiles('agent'), 'README.md', 'RULE_FORMAT.md', 'CLAUDE.md'],
+    static fn(string $file): bool => is_file($root . '/' . $file),
+));
 foreach ($linkedFiles as $file) {
     // Code blocks and inline code hold sample links, not links of the page.
     $text = preg_replace(['/```.*?```/s', '/`[^`\n]+`/'], '', (string)file_get_contents($root . '/' . $file)) ?? '';
@@ -303,14 +315,14 @@ foreach ($linkedFiles as $file) {
         [$path, $anchor] = array_pad(explode('#', $link, 2), 2, '');
         $target = $path === '' ? $file : dirname($file) . '/' . $path;
         $resolved = realpath($root . '/' . $target);
-        if ($resolved === false || !str_starts_with($resolved, $root)) {
+        if ($resolved === false || !str_starts_with($resolved, $repository)) {
             $errors[] = sprintf('%s: link "%s" points at a file that does not exist.', $file, $link);
 
             continue;
         }
 
-        $targetFile = ltrim(substr($resolved, strlen($root)), '/');
-        if ($anchor !== '' && is_file($resolved) && !in_array($anchor, $anchorsOf($targetFile), true)) {
+        $targetFile = ltrim(substr($resolved, strlen($repository)), '/');
+        if ($anchor !== '' && is_file($resolved) && !in_array($anchor, $anchorsOf($resolved), true)) {
             $errors[] = sprintf('%s: link "%s" names a heading that "%s" does not have.', $file, $link, $targetFile);
         }
     }
@@ -326,24 +338,17 @@ if ($errors !== []) {
     exit(1);
 }
 
-/** Rules of the pages directly in a folder. */
-$countIn = static function (string $folder) use ($ruleCounts): int {
-    $count = 0;
-    foreach ($ruleCounts as $document => $rules) {
-        if (dirname($document) === $folder) {
-            $count += $rules;
-        }
-    }
-
-    return $count;
-};
+/** @var array<string, int> $perFolder folder of docs/ => number of rules */
+$perFolder = [];
+foreach ($ruleCounts as $document => $rules) {
+    $name = basename(dirname($document));
+    $perFolder[$name] = ($perFolder[$name] ?? 0) + $rules;
+}
 
 printf(
-    'OK: %d rules (%d core, %d Symfony, %d Laravel), all present in %d agent rule file(s); links checked in %d file(s).%s',
+    'OK: %d rules (%s), all present in %d agent rule file(s); links checked in %d file(s).%s',
     array_sum($ruleCounts),
-    $countIn('docs/core'),
-    $countIn('docs/symfony'),
-    $countIn('docs/laravel'),
+    implode(', ', array_map(static fn(string $name, int $rules): string => $rules . ' ' . $name, array_keys($perFolder), $perFolder)),
     count($ruleFiles),
     count($linkedFiles),
     PHP_EOL,

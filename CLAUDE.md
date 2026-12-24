@@ -10,6 +10,10 @@ This repository is a coding style guide, not an application. Three deliverables 
 - `agent/rules/`: the Claude Code version, one line per rule with the same ID, in `core/`, `symfony/` and `laravel/`.
   `agent/README.md` explains the layout and the writing style for agent rules.
 
+`python/` is the Python developer codex, a separate set of rules with the same three deliverables in the same layout
+(`python/docs/`, `python/README.md`, `python/agent/rules/`, `python/config/`). Its target stack: Python 3.15, uv, Ruff,
+basedpyright strict, pytest 9. Check it with `php bin/check-sync.php python`.
+
 `config/` holds the PHP_CodeSniffer and PHPStan configs that `docs/core/tooling.md` points to; a comment above a sniff names
 the rule it checks.
 
