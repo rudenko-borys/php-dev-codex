@@ -588,4 +588,120 @@ the DBAL query builder) cannot convert an enum: bind `$status->value` there.
 
 > **Why?** Binding is the only reliable defence against SQL injection, and it lets the database cache the query plan.
 
+### Wrap a use case in one transaction
+<!-- rule: AD12 -->
+
+Run a use case that makes more than one write in a single database transaction. Open it in the class that runs the
+use case, with the closure form the framework provides (Doctrine: `wrapInTransaction()`). Never call
+`beginTransaction()`, `commit()`, and `rollBack()` by hand, and never open a transaction in a controller or a
+repository.
+
+<table>
+    <thead>
+        <tr>
+            <th>❌ Wrong</th>
+            <th>✅ Right</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+<td>
+
+```php
+$this->entityManager->beginTransaction();
+
+try {
+    $order = $this->orderManager->create($model);
+    $this->stockManager->reserve($order);
+    $this->entityManager->commit();
+} catch (Throwable $exception) {
+    $this->entityManager->rollBack();
+
+    throw $exception;
+}
+```
+
+</td>
+<td>
+
+```php
+$order = $this->entityManager->wrapInTransaction(function () use ($model): Order {
+    $order = $this->orderManager->create($model);
+    $this->stockManager->reserve($order);
+
+    return $order;
+});
+```
+
+</td>
+        </tr>
+    </tbody>
+</table>
+
+> **Why?** A use case that stops halfway leaves data no code path expects, and the closure form cannot forget the
+> rollback. The class that runs the use case is the only one that knows where it starts and ends.
+
+### Run side effects after the commit
+<!-- rule: AD13 -->
+
+Always send what leaves the process (a queued message, a mail, a notification, a call to another system) after the
+transaction commits, never inside it. Collect what to send while the transaction runs and dispatch it when the closure
+has returned, or use the mechanism the framework ties to the commit.
+
+<table>
+    <thead>
+        <tr>
+            <th>❌ Wrong</th>
+            <th>✅ Right</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+<td>
+
+```php
+$this->entityManager->wrapInTransaction(function () use ($model): void {
+    $order = $this->orderManager->create($model);
+    $this->messageBus->dispatch(new SendOrderReceiptMessage($order->getId()));
+    $this->stockManager->reserve($order);
+});
+```
+
+</td>
+<td>
+
+```php
+$order = $this->entityManager->wrapInTransaction(function () use ($model): Order {
+    $order = $this->orderManager->create($model);
+    $this->stockManager->reserve($order);
+
+    return $order;
+});
+
+$this->messageBus->dispatch(new SendOrderReceiptMessage($order->getId()));
+```
+
+</td>
+        </tr>
+    </tbody>
+</table>
+
+> **Why?** A worker that picks the message up before the commit reads rows that are not there yet, and a message sent
+> from a transaction that rolls back announces something that never happened.
+
+### Inject configuration values
+<!-- rule: AD14 -->
+
+Never read the environment in application code: no `getenv()`, `$_ENV`, or `$_SERVER`. Declare the value in the
+framework's configuration and inject it as a typed constructor parameter (Symfony: `#[Autowire]`).
+
+| ❌ Wrong:                                  | ✅ Right:                                                                  |
+|-------------------------------------------|---------------------------------------------------------------------------|
+| `(int)getenv('STOREFRONT_TIMEOUT')` in a client | `#[Autowire(env: 'int:STOREFRONT_TIMEOUT')] private int $timeout` in its constructor |
+| `$_ENV['STOREFRONT_TOKEN']` in a service  | `#[Autowire(env: 'STOREFRONT_TOKEN')] private string $token` in the client that sends it |
+
+> **Why?** A constructor parameter is typed, visible in the class signature, and replaced by a literal in a test. A
+> read from the environment is a hidden global: it fails only at the moment the code path runs, and with a cached
+> configuration it may return nothing at all.
+
 [^1]:_Model_ - aka DTO, used for moving data, that enters the application, around functionality.
