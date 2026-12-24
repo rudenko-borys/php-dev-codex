@@ -30,7 +30,8 @@ A resource takes what it needs through its constructor; the controller decides a
 ### Read config, never env
 <!-- rule: LV28 -->
 
-Never call `env()` outside a config file. Inject values with `#[Config]`
+The Laravel form of [Inject configuration values](../core/architecture.md#inject-configuration-values). Never call
+`env()` outside a config file. Inject values with `#[Config]`
 ([LV29](#inject-values-with-contextual-attributes)); the typed getters (`config()->string()`, `integer()`,
 `boolean()`, `array()`) are only for the places that rule lists as having nothing to inject into. Keep a module's
 settings in its own config file, `app/Modules/<Module>/config/<key>.php`, merged by the module provider with

@@ -7,8 +7,9 @@ Part of the [Laravel codex](README.md); the [index](../../README.md#rules) lists
 ### Wrap the use case in a transaction
 <!-- rule: LV21 -->
 
-Always open the transaction in the manager with the closure form `DB::transaction(function () { ... })`. Never call
-`beginTransaction()` and `commit()` by hand. Use `lockForUpdate()` or `Cache::lock()` for row races.
+The Laravel form of [Wrap a use case in one transaction](../core/architecture.md#wrap-a-use-case-in-one-transaction):
+the manager opens it with `DB::transaction(function () { ... })`. Use `lockForUpdate()` or `Cache::lock()` for row
+races.
 
 <table>
     <thead>
@@ -52,12 +53,15 @@ $product = DB::transaction(function () use ($attributes, $variants): Product {
     </tbody>
 </table>
 
-> **Why?** The closure form cannot forget the rollback or the commit, and it retries on deadlock when asked to.
+> **Why?** `DB::transaction()` is the closure form the framework ships: it rolls back on any exception and retries on
+> deadlock when asked to.
 
 ### Dispatch side effects after commit
 <!-- rule: LV22 -->
 
-Always dispatch an event, job, mail, or notification raised inside a transaction after the commit. Set
+The Laravel form of [Run side effects after the commit](../core/architecture.md#run-side-effects-after-the-commit):
+the framework holds an event, job, mail, or notification raised inside a transaction until the commit, so the code
+does not move the dispatch itself. Set
 `'after_commit' => true` on every queue connection in `config/queue.php`: it covers queued jobs, queued listeners,
 mail, and notifications, so they need no `ShouldQueueAfterCommit` or `->afterCommit()`. Mark what does not go through
 the queue: implement `ShouldDispatchAfterCommit` on an event with sync listeners and `ShouldHandleEventsAfterCommit`
@@ -73,8 +77,8 @@ final class ProductPublishedEvent implements ShouldDispatchAfterCommit
 }
 ```
 
-> **Why?** A job that starts before the commit reads rows that are not there yet, and one dispatched from a transaction
-> that rolls back announces something that never happened.
+> **Why?** The setting and the two interfaces make the framework wait for the commit everywhere at once; a dispatch
+> moved by hand is forgotten in the next manager.
 
 ### Queue slow and external work
 <!-- rule: LV23 -->
