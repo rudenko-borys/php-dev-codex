@@ -1,0 +1,142 @@
+# Starting point for a project that follows the Python developer codex.
+# Replace "catalog" with the package name. A comment names the rule a setting serves.
+
+[project]
+name = "catalog"
+version = "0.1.0"
+requires-python = ">=3.15"  # PS4
+dependencies = []
+
+[dependency-groups]
+dev = [
+    # PS5: the tools that decide whether the gate is green are pinned exactly.
+    "basedpyright==1.40.2",
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+    "deptry",
+    "hypothesis",
+    "import-linter",
+    "mutmut",
+    "pip-audit",
+    "pre-commit",
+    "pytest-cov",
+]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
+
+# --- Ruff: formatter and linter (QG1, QG2) ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 99
+src = ["src", "tests"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.ruff.lint]
+select = [
+    "A",      # GN6 builtins
+    "ANN",    # TC1 annotations
+    "ARG",    # CO6 unused arguments
+    "ASYNC",  # AS1 blocking calls in coroutines
+    "B",      # VP7, VP10, EX5 likely bugs
+    "BLE",    # EX2 blind except
+    "C4",     # CF5 comprehensions
+    "C90",    # CM2 complexity
+    "D",      # CO2 docstring format
+    "DTZ",    # CM3 naive datetimes
+    "E",      # TC2, TC4 pycodestyle
+    "ERA",    # CO3 commented-out code
+    "F",      # CO6 pyflakes
+    "FBT",    # VP4 boolean positional arguments
+    "FIX",    # CO5 TODO comments
+    "G",      # SF1 logging format
+    "I",      # import order
+    "LOG",    # CM11 logging
+    "N",      # GN1, TN4 naming
+    "PERF",   # CF5 loops that append
+    "PGH",    # QG2 blanket noqa
+    "PIE",
+    "PL",     # VP2, VP3, VP5, CM2, CM9
+    "PT",     # TS10 pytest style
+    "PTH",    # SF4 pathlib
+    "RET",    # VP1, CF4 returns
+    "RUF",    # QG2 unused noqa
+    "S",      # SC1 to SC4 security
+    "SIM",    # TC3, CF3, CF6, VP8, VP9
+    "SLF",    # CM1 private member access
+    "T20",    # CM11 print
+    "TID",    # TC7, QG3 banned imports
+    "TRY",    # EX1, CM11 exceptions
+    "UP",     # TC7, SF1 current syntax
+    "W",
+]
+ignore = [
+    "D1",      # CO1: a docstring is written only where it adds something
+    "E501",    # the formatter wraps what it can; the rest is a long string
+    "ISC002",  # conflicts with the formatter
+    "SIM105",  # suggests contextlib.suppress(), which EX5 bans
+    "TRY003",  # EX6: the message is built inside the exception class
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+    "FBT001",   # a parametrized test takes a bool as a positional argument
+    "PLR2004",  # VP5: a literal in a test is the test data
+    "S101",     # assert is how pytest checks a result
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"  # CO2
+
+[tool.ruff.lint.pylint]
+max-args = 5         # VP3
+max-statements = 30  # CM2
+max-branches = 10    # CM2
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10  # CM2
+
+[tool.ruff.lint.flake8-bandit]
+check-typed-exception = true  # EX5: `except KeyError: pass` is reported too
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"__future__.annotations".msg = "Annotations are evaluated lazily since Python 3.14 (TC7)."
+"typing.cast".msg = "Narrow with isinstance() instead (QG3)."
+"asyncio.gather".msg = "Use asyncio.TaskGroup (AS2)."
+"contextlib.suppress".msg = "Handle or re-raise the exception (EX5)."
+
+# --- basedpyright: static types (QG3) ----------------------------------------------------------------------------------
+[tool.basedpyright]
+include = ["src", "tests"]
+typeCheckingMode = "strict"
+reportAny = "error"                          # TC6
+reportExplicitAny = "error"                  # TC6
+reportImplicitOverride = "error"             # CM5
+reportUnnecessaryTypeIgnoreComment = "error" # QG3
+
+# --- pytest and coverage (QG5) ---------------------------------------------------------------------------------------
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["tests"]
+strict = true
+addopts = ["-ra", "--import-mode=importlib"]
+
+[tool.coverage.run]
+branch = true
+source = ["catalog"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+
+# --- mutmut: mutation testing (QG6) ----------------------------------------------------------------------------------
+[tool.mutmut]
+source_paths = ["src/"]
+mutate_only_covered_lines = true
+
+# --- deptry (QG7) -----------------------------------------------------------------------------------------------------
+[tool.deptry]
+known_first_party = ["catalog"]

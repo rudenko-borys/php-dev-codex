@@ -33,6 +33,8 @@ For AI coding agents there is a dedicated version of this codex, one line per ru
 [agent/README.md](agent/README.md). The tools that check the rules, and ready configs for them, are in
 [Tooling](docs/core/tooling.md) and, for Laravel, in [Laravel tooling](docs/laravel/tooling.md).
 
+Python has a codex of its own in the same repository: the [Python developer codex](python/README.md).
+
 ---
 
 ## Rules

@@ -1,0 +1,25 @@
+# QG9: every hook runs the tool from uv.lock (PS5), so a commit and CI use the same version.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+      - id: basedpyright
+        name: basedpyright
+        entry: uv run basedpyright
+        language: system
+        types: [python]
+        pass_filenames: false
+  # QG8
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.24.2  # set to the current release
+    hooks:
+      - id: gitleaks
