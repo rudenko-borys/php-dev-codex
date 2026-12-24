@@ -8,32 +8,33 @@ matching paths.
 
 | Path | Purpose | Loaded |
 |------|---------|--------|
-| `rules/php-core.md` | Types, control flow, parameters, strings, classes, enums, exceptions, comments | every session |
-| `rules/naming.md` | General, type, method, event naming | every session |
-| `rules/architecture.md` | Layers, directory tree, models, repositories, services, DI | every session |
-| `rules/git.md` | Branch, commit, PR conventions | every session |
-| `rules/routing.md` | Route paths, HTTP methods and status codes (`RN*`) | when editing controllers and route files, Symfony and Laravel |
-| `rules/presentation.md` | Symfony commands, handlers, boundary validation | when editing `Presentation/`, controllers, commands; Symfony projects only |
-| `rules/tests.md` | Test structure, naming, doubles, fixtures | when editing `tests/` |
-| `rules/laravel.md` | Laravel framework rules (`LV*`), agent version of `LARAVEL.md` | every session, Laravel projects only |
-| `rules/modules.md` | Laravel module architecture (`MA*`), agent version of `LARAVEL.md` | every session, Laravel projects only |
+| `rules/core/php-core.md` | Types, control flow, parameters, strings, classes, enums, exceptions, comments | every session |
+| `rules/core/naming.md` | General, type, method, event naming | every session |
+| `rules/core/architecture.md` | Layers, directory tree, models, repositories, services, DI | every session |
+| `rules/core/git.md` | Branch, commit, PR conventions | every session |
+| `rules/core/routing.md` | Route paths, HTTP methods and status codes (`RN*`) | when editing controllers and route files |
+| `rules/core/tests.md` | Test structure, naming, doubles, fixtures | when editing `tests/` |
+| `rules/symfony/presentation.md` | Symfony commands, handlers, boundary validation | when editing `Presentation/`, controllers, commands |
+| `rules/laravel/framework.md` | Laravel framework rules (`LV*`), agent version of `docs/laravel/` | every session |
+| `rules/laravel/modules.md` | Laravel module architecture (`MA*`), agent version of `docs/laravel/modules.md` | every session |
 
-Always-on files total about 140 lines (about 240 with the two Laravel files); the docs recommend keeping `CLAUDE.md` under 200 lines and moving
-everything else into `.claude/rules/`, which is what this layout does.
+A project takes `core/` and the folder of its framework. Always-on files total about 140 lines (about 240 with the two
+Laravel files); the docs recommend keeping `CLAUDE.md` under 200 lines and moving everything else into
+`.claude/rules/`, which is what this layout does.
 
 ## Install into a project
 
 ```bash
 CODEX=/path/to/php-dev-codex          # this repository
 PROJECT=/path/to/your-project
+FRAMEWORK=symfony                     # or laravel
 
 mkdir -p "$PROJECT/.claude/rules"
-cp "$CODEX"/agent/rules/*.md            "$PROJECT/.claude/rules/"
+cp -R "$CODEX/agent/rules/core" "$CODEX/agent/rules/$FRAMEWORK" "$PROJECT/.claude/rules/"
 ```
 
-In a project that is not Laravel, delete `laravel.md` and `modules.md` after copying. In a Laravel project keep them
-and delete `presentation.md`: its paths and naming rules are for Symfony, and `laravel.md` covers the same ground.
-`routing.md` stays in both: `laravel.md` cites its rules (RN2, RN4).
+Claude Code reads `.claude/rules/` with its subfolders. `core/routing.md` serves both frameworks:
+`laravel/framework.md` cites its rules (RN2, RN4).
 
 Then add a pointer to the project's own `CLAUDE.md` so the rules are applied and cited:
 
@@ -46,22 +47,25 @@ Coding rules live in `.claude/rules/` (PHP developer codex) and apply to every P
 
 Commit all of it.
 
-To stay on the latest codex instead of copying, add this repository as a git submodule and symlink:
+To stay on the latest codex instead of copying, add this repository as a git submodule and symlink the two folders:
 
 ```bash
 git submodule add git@github.com:rudenko-borys/php-dev-codex.git tools/codex
-ln -s ../../tools/codex/agent/rules .claude/rules/codex
+ln -s ../../tools/codex/agent/rules/core .claude/rules/codex-core
+ln -s ../../tools/codex/agent/rules/symfony .claude/rules/codex-symfony   # or laravel
 ```
 
 Claude Code follows symlinks inside `.claude/rules/`. Keep project-specific rules in separate files next to the
-symlink (`.claude/rules/project.md`).
+symlinks (`.claude/rules/project.md`): a rule the project overrides is written there with the ID it replaces, and the
+codex folders stay untouched, so updating the codex is a copy or a submodule bump.
 
 ## Adjust per project
 
-- `rules/routing.md`, `rules/presentation.md` and `rules/tests.md`: edit the `paths:` globs if the project layout differs.
+- `rules/core/routing.md`, `rules/symfony/presentation.md` and `rules/core/tests.md`: edit the `paths:` globs if the
+  project layout differs.
 - PHPStan level: the rules say "project level, `max` for new projects"; set the real one in `phpstan.neon` and run
   it in the project's quality gate (CI, pre-commit, or your agent framework's gates).
-- `rules/git.md`: skip it when the project already has a git workflow (a skill, `CONTRIBUTING.md`, or an agent
+- `rules/core/git.md`: skip it when the project already has a git workflow (a skill, `CONTRIBUTING.md`, or an agent
   framework that owns branches, commits, and worktrees); two sources for the commit format is one too many.
 - Drop a rule file you don't need (a project without Messenger can delete `SN2` lines); run
   `php bin/check-sync.php` in this repository only, not in the project.
@@ -81,13 +85,14 @@ symlink (`.claude/rules/project.md`).
 
 ## Keep in sync
 
-`README.md` and `LARAVEL.md` are the source of truth. After changing a rule there, change the matching line here and
+The pages under `docs/` are the source of truth. After changing a rule there, change the matching line here and
 run:
 
 ```bash
 php bin/check-sync.php
 ```
 
-It fails when an ID exists on one side only, appears twice, or a table of contents is stale. It also fails when the two
+It fails when an ID exists on one side only, appears twice, the index in `README.md` is stale, or a link points
+nowhere. It also fails when the two
 sides name different code: an identifier in backticks in an agent line that its rule never mentions, or a call,
 attribute or member named in a rule's text that its agent line lacks.

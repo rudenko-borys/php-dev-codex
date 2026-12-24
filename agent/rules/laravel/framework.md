@@ -1,8 +1,8 @@
 # Laravel codex: framework rules
 
-Copy into a Laravel project only. Always loaded. IDs match `LARAVEL.md` of the codex. Read after the PHP codex rules;
+Copy into a Laravel project only. Always loaded. IDs match `docs/laravel/` of the codex. Read after the PHP codex rules;
 where both speak about the same thing, the rule in this file wins: LV34 replaces CM9, LV5 EN2, LV2/LV3 AD10, LV41 TS7,
-LV42 TS6, LV25 MN6 and SN1/SN2. Stack: PHP 8.5, Laravel 13. Tools that check these rules: `LARAVEL.md`, section Tooling.
+LV42 TS6, LV25 MN6 and SN1/SN2. Stack: PHP 8.5, Laravel 13. Tools that check these rules: `docs/laravel/tooling.md`.
 
 Use the framework feature: a hand-rolled equivalent of something Laravel ships is a defect. Unsure whether a feature
 exists in the project's version: look it up before writing code.

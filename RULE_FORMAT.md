@@ -1,6 +1,6 @@
 # How to write a rule
 
-This guide defines the canonical format for every rule in the [README](README.md) and how it maps to the
+This guide defines the canonical format for every rule on the pages under [`docs/`](docs) and how it maps to the
 [agent version](agent/README.md).
 
 ---
@@ -30,7 +30,7 @@ Every rule is built from the same parts, always in this order:
 - Sentence case: capitalize only the first word and proper nouns (`Use immutable dates`, not `Use Immutable Dates`).
 - A **noun phrase** is allowed only when the action is obvious (`Comparison order`, `Class naming`). Prefer the
   imperative when in doubt.
-- The heading must produce a unique anchor and be added to the Table of contents.
+- The heading must be unique across all pages and be added, with its ID, to the index in `README.md`.
 
 ### 2. Rule ID (required)
 
@@ -97,19 +97,20 @@ Pick the variant that fits the content:
 - Inline code (backticks) for any identifier, operator, keyword, or path.
 - Emojis are exactly `❌` (wrong) and `✅` (right) — never swap or restyle them.
 - Keep examples minimal: show only the lines that demonstrate the rule, use `// ...` for elided code.
-- Link between rules with their anchor: `[Composite service](#composite-service)`.
+- Link between rules with their anchor: `[Composite service](#composite-service)` on the same page,
+  `[Composite service](architecture.md#composite-service)` from another page. `php bin/check-sync.php` checks every link.
 
 ---
 
 ## Keeping the agent version in sync
 
-The human README is the source of truth. The agent version under `agent/rules/` is hand-written, one line per rule,
+The pages under `docs/` are the source of truth. The agent version under `agent/rules/` is hand-written, one line per rule,
 keyed by the same ID. When you add, change, or remove a rule:
 
-1. Edit the README rule.
+1. Edit the rule on its page; for a new, renamed or removed rule also its line in the index in `README.md`.
 2. Edit the matching `- **XX# Heading**` line in the right file under `agent/rules/`.
-3. Run `php bin/check-sync.php`. It fails when an ID is missing on either side, duplicated, or when the table of
-   contents does not match the headings.
+3. Run `php bin/check-sync.php`. It fails when an ID is missing on either side, duplicated, when the index in
+   `README.md` does not match the headings, or when a link points nowhere.
 
 ---
 
@@ -174,11 +175,11 @@ keyed by the same ID. When you add, change, or remove a rule:
 
 - [ ] `### ` heading, imperative, sentence case, unique
 - [ ] `<!-- rule: XX# -->` on the next line, new number in the section
-- [ ] Added to the Table of contents
+- [ ] Added to the index in `README.md`
 - [ ] Prescriptive description starting with a directive verb, thresholds as numbers
 - [ ] `Exception:` / list used only when needed, every carve-out written down
 - [ ] Wrong/Right example in the correct variant (Markdown vs HTML table), behaviour-preserving, identifiers in
       `inline code`
 - [ ] Closes with a `> **Why?**` blockquote whose first sentence stands alone
 - [ ] Lines wrapped ~120 cols, `❌` / `✅` used correctly
-- [ ] Matching line added to `agent/rules/*.md`, `php bin/check-sync.php` passes
+- [ ] Matching line added to the right file under `agent/rules/`, `php bin/check-sync.php` passes
